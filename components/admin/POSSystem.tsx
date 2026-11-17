@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Product, CartItem, Order } from '../../types';
 import { createOrderInDb } from '../../firebase';
 import { getMatchedProduct, getItemDisplayName } from './SalesManager';
+import { isEastMalaysiaAddress } from '../../constants';
 import { 
   Plus, Minus, Trash2, CreditCard, QrCode, CheckCircle, ChevronLeft, 
   Tag, Percent, Sparkles, X, Box, Gift, Flame, Printer, Mail, Loader2
@@ -631,6 +632,21 @@ export const POSSystem: React.FC<POSSystemProps> = ({ products }) => {
     city: '',
     region: 'west' as 'west' | 'east' | 'sg'
   });
+  const [autoSelectedEast, setAutoSelectedEast] = useState(false);
+
+  useEffect(() => {
+    if (isEastMalaysiaAddress(shippingDetails.address, shippingDetails.postcode, shippingDetails.city)) {
+      if (shippingDetails.region !== 'east') {
+        setShippingDetails(prev => ({ ...prev, region: 'east' }));
+        setAutoSelectedEast(true);
+      }
+    } else if (autoSelectedEast) {
+      if (shippingDetails.region === 'east') {
+        setShippingDetails(prev => ({ ...prev, region: 'west' }));
+      }
+      setAutoSelectedEast(false);
+    }
+  }, [shippingDetails.address, shippingDetails.postcode, shippingDetails.city]);
 
   const toggleItemPickedUp = (id: string) => {
     setCart(prev => prev.map(item => {
@@ -1287,12 +1303,20 @@ export const POSSystem: React.FC<POSSystemProps> = ({ products }) => {
                   <select 
                     className="w-full border p-3 text-sm focus:border-brand-flamingo outline-none bg-white"
                     value={shippingDetails.region}
-                    onChange={e => setShippingDetails({...shippingDetails, region: e.target.value as any})}
+                    onChange={e => {
+                      setShippingDetails({...shippingDetails, region: e.target.value as any});
+                      setAutoSelectedEast(false);
+                    }}
                   >
                     <option value="west">West Malaysia</option>
                     <option value="east">East Malaysia</option>
                     <option value="sg">Singapore</option>
                   </select>
+                  {shippingDetails.region === 'east' && isEastMalaysiaAddress(shippingDetails.address, shippingDetails.postcode, shippingDetails.city) && (
+                    <p className="text-[10px] text-brand-gold italic mt-1">
+                      East Malaysia (Sabah & Sarawak) shipping rate automatically selected.
+                    </p>
+                  )}
                 </div>
               </div>
             )}

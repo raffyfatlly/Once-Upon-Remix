@@ -5,6 +5,7 @@ import { Lock, CheckCircle, ArrowLeft, Loader2, CreditCard, AlertTriangle, Tag, 
 import { createOrderInDb } from '../firebase';
 import { useNavigate } from 'react-router-dom';
 import { trackBeginCheckout, getAttribution } from '../analytics';
+import { isEastMalaysiaAddress } from '../constants';
 
 interface CheckoutViewProps {
   cart: CartItem[];
@@ -70,7 +71,10 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
   const [address, setAddress] = useState('');
   const [postcode, setPostcode] = useState('');
   const [city, setCity] = useState('');
-  const [region, setRegion] = useState<'west' | 'east' | 'sg'>('west');
+  const [country, setCountry] = useState<'my' | 'sg'>('my');
+
+  const isEastDetected = isEastMalaysiaAddress(address, postcode, city);
+  const region: 'west' | 'east' | 'sg' = isEastDetected ? 'east' : (country === 'sg' ? 'sg' : 'west');
 
   const [isGift, setIsGift] = useState(false);
   const [giftTo, setGiftTo] = useState('');
@@ -102,6 +106,19 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
       trackBeginCheckout(subtotal, totalItems);
     }
   }, []);
+
+  // Automatically set country when East Malaysia or Singapore address is entered
+  useEffect(() => {
+    if (isEastMalaysiaAddress(address, postcode, city)) {
+      if (country !== 'my') {
+        setCountry('my');
+      }
+    } else if (/\bsingapore\b/i.test(`${address} ${city}`) || /^\d{6}$/.test(postcode.trim())) {
+      if (country !== 'sg') {
+        setCountry('sg');
+      }
+    }
+  }, [address, postcode, city]);
 
   // --- LOGIC ---
 
@@ -483,34 +500,56 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
                         className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 placeholder:text-gray-300 transition-colors" 
                        />
                        <input 
-                        type="text" placeholder="City" required 
+                        type="text" placeholder="City / State" required 
                         value={city} onChange={e => setCity(e.target.value)}
                         className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 placeholder:text-gray-300 transition-colors" 
                        />
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">Region</label>
-                      <div className="relative">
-                        <select 
-                          value={region}
-                          onChange={(e) => setRegion(e.target.value as 'west' | 'east' | 'sg')}
-                          className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 transition-colors appearance-none cursor-pointer"
-                        >
-                          <option value="west">West Malaysia (Peninsular)</option>
-                          <option value="east">East Malaysia (Sabah & Sarawak)</option>
-                          <option value="sg">Singapore</option>
-                        </select>
-                        <div className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none opacity-50">
-                          <svg width="10" height="6" viewBox="0 0 10 6" fill="currentColor"><path d="M5 6L0 0H10L5 6Z" /></svg>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">Country</label>
+                        <div className="relative">
+                          <select 
+                            value={region === 'sg' ? 'sg' : 'my'}
+                            onChange={(e) => setCountry(e.target.value as 'my' | 'sg')}
+                            disabled={isEastDetected}
+                            className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 transition-colors appearance-none cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
+                          >
+                            <option value="my">Malaysia</option>
+                            <option value="sg">Singapore</option>
+                          </select>
+                          <div className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none opacity-50">
+                            <svg width="10" height="6" viewBox="0 0 10 6" fill="currentColor"><path d="M5 6L0 0H10L5 6Z" /></svg>
+                          </div>
                         </div>
                       </div>
-                      {region === 'sg' && (
-                        <p className="text-[10px] text-gray-500 italic mt-2 animate-fade-in">
-                          Just a heads up: any customs duties or local taxes (like GST) upon delivery are taken care of by the buyer.
-                        </p>
-                      )}
+
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">Shipping Region (Auto-Detected)</label>
+                        <div className="py-3 border-b border-brand-latte/25 flex items-center justify-between gap-2 text-gray-700 bg-brand-grey/5 px-2 rounded-t-[2px] select-none">
+                          <span className="font-sans text-sm font-medium">
+                            {region === 'sg'
+                              ? 'Singapore'
+                              : region === 'east'
+                                ? 'East Malaysia (Sabah & Sarawak)'
+                                : 'West Malaysia (Peninsular)'}
+                          </span>
+                          <Lock size={13} className="text-brand-gold flex-shrink-0" />
+                        </div>
+                      </div>
                     </div>
+
+                    {region === 'east' && (
+                      <p className="text-[10px] text-brand-gold italic -mt-3 animate-fade-in">
+                        East Malaysia (Sabah & Sarawak) shipping rate is automatically applied based on your address.
+                      </p>
+                    )}
+                    {region === 'sg' && (
+                      <p className="text-[10px] text-gray-500 italic -mt-3 animate-fade-in">
+                        Just a heads up: any customs duties or local taxes (like GST) upon delivery are taken care of by the buyer.
+                      </p>
+                    )}
                  </div>
               </div>
             )}

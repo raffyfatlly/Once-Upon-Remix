@@ -146,3 +146,64 @@ export const sortCollectionProducts = (collectionName: string, prods: Product[])
 
   return list;
 };
+
+const EAST_MALAYSIA_STATE_REGEX = /\b(sabah|sarawak|labuan|east\s+malaysia)\b/i;
+const STREET_PREFIX_BEFORE_KEYWORD = /(?:jalan|jln|lorong|lrg|persiaran|lebuh)\s+(?:sabah|sarawak|labuan|kuching|miri|sibu|bintulu|sandakan|tawau|kota\s+kinabalu)\b/i;
+
+const EAST_MALAYSIA_CITIES = [
+  // Sabah
+  'kota kinabalu', 'sandakan', 'tawau', 'lahad datu', 'keningau', 'semporna',
+  'kudat', 'beaufort', 'ranau', 'papar', 'penampang', 'putatan', 'tuaran',
+  'kota belud', 'kota marudu', 'sipitang', 'tenom', 'tambunan', 'kunak',
+  'kinabatangan', 'beluran', 'tongod', 'nabawan', 'pitas', 'telupid',
+  'kalabakan', 'bongawan', 'membakut', 'likas', 'inanam', 'menggatal', 'sepanggar',
+  // Sarawak
+  'kuching', 'miri', 'sibu', 'bintulu', 'samarahan', 'kota samarahan',
+  'sri aman', 'sarikei', 'kapit', 'limbang', 'lawas', 'mukah', 'betong',
+  'serian', 'lundu', 'marudi', 'kanowit', 'dalat', 'matu', 'daro',
+  'julau', 'saratok', 'simunjan', 'asajaya', 'belaga', 'baram',
+  'petra jaya', 'lutong', 'senadin'
+];
+
+export const isEastMalaysiaAddress = (address: string = '', postcode: string = '', city: string = ''): boolean => {
+  const cleanPostcode = postcode.trim();
+  const cleanCity = city.trim();
+  const cleanAddress = address.trim();
+
+  // 1. Official Pos Malaysia 5-digit East Malaysia postcode ranges:
+  //    87000-87999 (Labuan), 88000-91999 (Sabah), 93000-98999 (Sarawak)
+  if (/^\d{5}$/.test(cleanPostcode)) {
+    const pcNum = parseInt(cleanPostcode, 10);
+    if ((pcNum >= 87000 && pcNum <= 91999) || (pcNum >= 93000 && pcNum <= 98999)) {
+      return true;
+    }
+  }
+
+  // 2. Explicit state/region name in city or postcode field
+  if (EAST_MALAYSIA_STATE_REGEX.test(cleanCity) || EAST_MALAYSIA_STATE_REGEX.test(cleanPostcode)) {
+    return true;
+  }
+
+  // 3. Explicit state/region name in street address (unless it's a street name like "Jalan Sabah" with a West Malaysia postcode)
+  const isWestPostcode = /^\d{5}$/.test(cleanPostcode) && parseInt(cleanPostcode, 10) < 87000;
+  if (EAST_MALAYSIA_STATE_REGEX.test(cleanAddress)) {
+    if (!isWestPostcode || !STREET_PREFIX_BEFORE_KEYWORD.test(cleanAddress)) {
+      return true;
+    }
+  }
+
+  // 4. Known East Malaysia cities/towns in city field
+  const cityMatch = EAST_MALAYSIA_CITIES.some((c) => new RegExp(`\\b${c}\\b`, 'i').test(cleanCity));
+  if (cityMatch) {
+    return true;
+  }
+
+  // 5. Known East Malaysia cities/towns in address field (skip street names like "Jalan Kuching" when West Malaysia postcode is entered)
+  const strippedAddress = cleanAddress.replace(STREET_PREFIX_BEFORE_KEYWORD, '');
+  if (!isWestPostcode && EAST_MALAYSIA_CITIES.some((c) => new RegExp(`\\b${c}\\b`, 'i').test(strippedAddress))) {
+    return true;
+  }
+
+  return false;
+};
+
