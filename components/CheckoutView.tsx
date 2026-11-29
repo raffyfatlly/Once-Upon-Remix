@@ -202,7 +202,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
       if (firstName && lastName && address && postcode && city) setStep(3);
     } else if (step === 3) {
       if (!agreeToPolicies) {
-        setError("Please read and agree to our Refund & Return and Shipping policies to place your order.");
+        setError("Please read and agree to our Refund & Return, Shipping, and Terms of Service policies to place your order.");
         return;
       }
       handleSubmit();
@@ -217,7 +217,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
     }
 
     if (!agreeToPolicies) {
-      setError("Please read and agree to our Refund & Return and Shipping policies to place your order.");
+      setError("Please read and agree to our Refund & Return, Shipping, and Terms of Service policies to place your order.");
       return;
     }
 
@@ -660,8 +660,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
                            className="text-brand-flamingo hover:text-brand-gold font-bold underline transition-colors"
                          >
                            Refund & Return Policy
-                         </a>{' '}
-                         and{' '}
+                         </a>,{' '}
                          <a 
                            href="/#/policies/shipping" 
                            target="_blank" 
@@ -669,6 +668,14 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
                            className="text-brand-flamingo hover:text-brand-gold font-bold underline transition-colors"
                          >
                            Shipping & Delivery Policy
+                         </a>, and{' '}
+                         <a 
+                           href="/#/policies/terms" 
+                           target="_blank" 
+                           rel="noopener noreferrer" 
+                           className="text-brand-flamingo hover:text-brand-gold font-bold underline transition-colors"
+                         >
+                           Terms of Service
                          </a>.
                        </label>
                     </div>

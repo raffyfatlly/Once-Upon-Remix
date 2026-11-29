@@ -190,7 +190,7 @@ export const TermsPolicy: React.FC = () => (
     <section>
       <h3 className="font-sans text-xs font-bold uppercase tracking-widest text-gray-900 mb-3">Intellectual Property</h3>
       <p>
-        All content on this site, including designs, text, graphics, and logos, is the property of <strong>Once Upon</strong>. You may not reproduce, duplicate, copy, sell, or exploit any portion of the Service or our designs without express written permission from us.
+        All content on this site—including our original concepts, storytelling, designs, artwork, text, graphics, and logos—is the creative direction and property of <strong>Once Upon</strong>. While modern digital tools and AI-assisted workflows may be involved as part of our design and illustration process, every idea, composition, and final piece is thoughtfully conceptualized, curated, and refined in-house. You may not reproduce, duplicate, copy, sell, or exploit any portion of the Service or our designs without express written permission from us.
       </p>
     </section>
 
