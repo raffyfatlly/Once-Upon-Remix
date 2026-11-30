@@ -303,7 +303,7 @@ export const CartView: React.FC<CartViewProps> = ({
                              <div className="bg-brand-gold/[0.04] px-4 py-3.5 border-t border-brand-gold/15 text-[10px] font-sans leading-relaxed text-gray-600 space-y-1.5">
                                {isSig && swaddleCount > 0 && (
                                  <p className="text-brand-gold font-medium italic">
-                                   Note: Swaddles already include a complimentary 3rd Edition Box! Only buy this if you need an extra for a blanket.
+                                   Note: Swaddles already include a complimentary 3rd Edition Box! Add this on if you'd like the new 4th Edition Box for your swaddle or baby blanket.
                                  </p>
                                )}
                                <p className="flex items-start gap-1.5 font-medium">
@@ -357,7 +357,7 @@ export const CartView: React.FC<CartViewProps> = ({
                                     <Gift size={12} />
                                  </div>
                                  <div>
-                                    <p className="font-serif text-sm text-gray-900">Once Upon 1st Edition Box</p>
+                                    <p className="font-serif text-sm text-gray-900">Once Upon 3rd Edition Box</p>
                                     <p className="text-[10px] text-brand-gold italic">Free Box with Swaddles</p>
                                  </div>
                               </div>
@@ -379,9 +379,9 @@ export const CartView: React.FC<CartViewProps> = ({
                     
                     <p className="mt-4 text-[10px] text-gray-400 italic leading-relaxed">
                        {swaddleCount > 0 && blanketCount > 0 
-                         ? "*Swaddles include a free Once Upon 1st Edition Box & Gift Card. Blankets include a free Gift Card."
+                         ? "*Swaddles include a free Once Upon 3rd Edition Box & Gift Card. Blankets include a free Gift Card."
                          : swaddleCount > 0 
-                           ? "*Swaddles include a free Once Upon 1st Edition Box & Gift Card."
+                           ? "*Swaddles include a free Once Upon 3rd Edition Box & Gift Card."
                            : "*Blankets include a free Gift Card."
                        }
                     </p>

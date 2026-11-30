@@ -780,7 +780,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
                             <Gift size={12} />
                         </div>
                         <div>
-                            <p className="font-serif text-sm text-gray-900">Once Upon 1st Edition Box</p>
+                            <p className="font-serif text-sm text-gray-900">Once Upon 3rd Edition Box</p>
                             <p className="text-[10px] text-brand-gold italic">Free with Swaddles</p>
                         </div>
                     </div>
