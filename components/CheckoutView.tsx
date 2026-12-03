@@ -801,8 +801,12 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
               )}
 
               {(() => {
-                const hasSigBox = cart.some(item => item.name.toLowerCase().includes('signature') || item.name.toLowerCase().includes('edition') || item.name.toLowerCase().includes('keepsake'));
-                const hasRegularBox = cart.some(item => (item.name.toLowerCase().includes('gift box') || item.name.toLowerCase().includes('box')) && !item.name.toLowerCase().includes('signature') && !item.name.toLowerCase().includes('edition') && !item.name.toLowerCase().includes('keepsake'));
+                const isBoxItem = (name: string) => {
+                  const n = name.toLowerCase();
+                  return !n.includes('mirror') && !n.includes('gift card') && !n.includes('perfume') && !n.includes('oil');
+                };
+                const hasSigBox = cart.some(item => isBoxItem(item.name) && (item.name.toLowerCase().includes('signature') || item.name.toLowerCase().includes('edition') || item.name.toLowerCase().includes('keepsake')));
+                const hasRegularBox = cart.some(item => isBoxItem(item.name) && (item.name.toLowerCase().includes('gift box') || item.name.toLowerCase().includes('box')) && !item.name.toLowerCase().includes('signature') && !item.name.toLowerCase().includes('edition') && !item.name.toLowerCase().includes('keepsake'));
 
                 if (!hasSigBox && !hasRegularBox) return null;
 

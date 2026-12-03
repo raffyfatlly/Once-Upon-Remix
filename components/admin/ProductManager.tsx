@@ -129,7 +129,8 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
       return 'https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?auto=format&fit=crop&w=800&q=80';
     }
     if (isAddonProduct(p)) {
-      if (name.includes('mirror') || name.includes('signature')) return 'https://firebasestorage.googleapis.com/v0/b/once-upon-24709.firebasestorage.app/o/images%2F1782501093124_1000177117.png?alt=media&token=6fb4e66f-dcc5-47e2-961f-e3f366a51d5f';
+      if (name.includes('castle') && name.includes('mirror')) return '/assets/aistudio/1796257845569_7e456924.jpg';
+      if (name.includes('mirror') || name.includes('boutique') || name.includes('signature')) return 'https://firebasestorage.googleapis.com/v0/b/once-upon-24709.firebasestorage.app/o/images%2F1782501093124_1000177117.png?alt=media&token=6fb4e66f-dcc5-47e2-961f-e3f366a51d5f';
       if (name.includes('4th') || name.includes('3rd') || name.includes('edition') || name.includes('box')) return '/assets/aistudio/4th_Edition_Box_771a4008.png';
       return 'https://i.postimg.cc/Znyb8SXx/IMG-20260528-204109.png';
     }

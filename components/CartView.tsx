@@ -86,7 +86,9 @@ export const CartView: React.FC<CartViewProps> = ({
   const onlyAdultBlankets = hasAdultBlanket && !hasBabyBlanketOrSwaddle;
   if (onlyAdultBlankets) {
     visibleAddons = visibleAddons.filter(addon => {
-      const isSignatureBox = addon.name.toLowerCase().includes('signature') || addon.name.toLowerCase().includes('edition') || addon.name.toLowerCase().includes('keepsake');
+      const lowerName = addon.name.toLowerCase();
+      const isCardOrOil = lowerName.includes('mirror') || lowerName.includes('gift card') || lowerName.includes('perfume') || lowerName.includes('oil');
+      const isSignatureBox = !isCardOrOil && (lowerName.includes('signature') || lowerName.includes('edition') || lowerName.includes('keepsake'));
       return !isSignatureBox;
     });
   }
@@ -183,8 +185,10 @@ export const CartView: React.FC<CartViewProps> = ({
                           );
                         }
 
-                        const isSignatureBox = item.name.toLowerCase().includes('signature') || item.name.toLowerCase().includes('edition') || item.name.toLowerCase().includes('keepsake');
-                        const isRegularGiftBox = (item.name.toLowerCase().includes('gift box') || item.name.toLowerCase().includes('box')) && !isSignatureBox;
+                        const lowerItemName = item.name.toLowerCase();
+                        const isCardOrOil = lowerItemName.includes('mirror') || lowerItemName.includes('gift card') || lowerItemName.includes('perfume') || lowerItemName.includes('oil');
+                        const isSignatureBox = !isCardOrOil && (lowerItemName.includes('signature') || lowerItemName.includes('edition') || lowerItemName.includes('keepsake'));
+                        const isRegularGiftBox = !isCardOrOil && (lowerItemName.includes('gift box') || lowerItemName.includes('box')) && !isSignatureBox;
 
                         if (isSignatureBox) {
                           return (
@@ -263,7 +267,9 @@ export const CartView: React.FC<CartViewProps> = ({
                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                    {visibleAddons.map(addon => {
                       const isSoldOut = (addon.stock ?? 0) <= 0;
-                      const isBoxAddon = addon.name.toLowerCase().includes('box') || addon.name.toLowerCase().includes('keepsake') || addon.name.toLowerCase().includes('edition');
+                      const lowerAddonName = addon.name.toLowerCase();
+                      const isCardOrOil = lowerAddonName.includes('mirror') || lowerAddonName.includes('gift card') || lowerAddonName.includes('perfume') || lowerAddonName.includes('oil');
+                      const isBoxAddon = !isCardOrOil && (lowerAddonName.includes('box') || lowerAddonName.includes('keepsake') || lowerAddonName.includes('edition'));
                       return (
                       <div key={addon.id} className={`flex flex-col bg-white border border-brand-latte/20 rounded-[2px] shadow-sm transition-shadow ${isSoldOut ? 'opacity-60' : 'hover:shadow-md'} overflow-hidden`}>
                          <div className="flex gap-4 items-center p-4">
@@ -298,7 +304,7 @@ export const CartView: React.FC<CartViewProps> = ({
                             )}
                          </div>
                          {isBoxAddon && !isSoldOut && (() => {
-                           const isSig = addon.name.toLowerCase().includes('signature') || addon.name.toLowerCase().includes('edition') || addon.name.toLowerCase().includes('keepsake');
+                           const isSig = lowerAddonName.includes('signature') || lowerAddonName.includes('edition') || lowerAddonName.includes('keepsake');
                            return (
                              <div className="bg-brand-gold/[0.04] px-4 py-3.5 border-t border-brand-gold/15 text-[10px] font-sans leading-relaxed text-gray-600 space-y-1.5">
                                {isSig && swaddleCount > 0 && (
