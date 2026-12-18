@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Product, CartItem, Order } from '../../types';
 import { createOrderInDb } from '../../firebase';
 import { getMatchedProduct, getItemDisplayName } from './SalesManager';
-import { isEastMalaysiaAddress } from '../../constants';
+import { isEastMalaysiaAddress, usesSeparateBlanketStock, getBlanketVariantStock } from '../../constants';
 import { 
   Plus, Minus, Trash2, CreditCard, QrCode, CheckCircle, ChevronLeft, 
   Tag, Percent, Sparkles, X, Box, Gift, Flame, Printer, Mail, Loader2
@@ -1597,13 +1597,17 @@ export const POSSystem: React.FC<POSSystemProps> = ({ products }) => {
                     <div>
                       <h3 className="font-bold text-xs text-gray-900 line-clamp-2 leading-tight mb-2">{product.name}</h3>
                     </div>
-                    <div className="flex justify-between items-center mt-1">
+                    <div className="flex justify-between items-center mt-1 gap-1 flex-wrap">
                       <div className="font-mono text-brand-flamingo text-xs font-bold">
                         {product.hasSizes 
                           ? `RM ${product.babyPrice || 88} - RM ${product.adultPrice || 108}` 
                           : `RM ${product.price}`}
                       </div>
-                      {product.hasSizes && (
+                      {usesSeparateBlanketStock(product) ? (
+                        <span className="text-[8px] font-sans font-bold bg-brand-gold/10 text-gray-700 border border-brand-gold/20 px-1.5 py-0.5 rounded uppercase tracking-wider">
+                          B:{getBlanketVariantStock(product, 'baby')} · A:{getBlanketVariantStock(product, 'adult')}
+                        </span>
+                      ) : product.hasSizes && (
                         <span className="text-[8px] font-sans font-bold bg-brand-gold/10 text-brand-gold border border-brand-gold/20 px-1 rounded uppercase tracking-wider">Sizes</span>
                       )}
                     </div>
@@ -1869,6 +1873,13 @@ export const POSSystem: React.FC<POSSystemProps> = ({ products }) => {
                   <span className="block font-bold text-sm text-gray-900">
                     {selectedSizeProduct.babySizeDesc || (isLuggageCoverProduct(selectedSizeProduct) ? 'Size M: 22" – 26"' : '70 cm × 100 cm')}
                   </span>
+                  {usesSeparateBlanketStock(selectedSizeProduct) && (
+                    <span className={`inline-block mt-2 text-[10px] font-bold uppercase tracking-wider ${
+                      getBlanketVariantStock(selectedSizeProduct, 'baby') <= 0 ? 'text-red-500' : 'text-emerald-600'
+                    }`}>
+                      Stock: {getBlanketVariantStock(selectedSizeProduct, 'baby')}
+                    </span>
+                  )}
                 </div>
                 <div className="mt-4 font-mono font-bold text-brand-flamingo text-sm">
                   RM {selectedSizeProduct.babyPrice || (isLuggageCoverProduct(selectedSizeProduct) ? 98 : 88)}
@@ -1887,6 +1898,13 @@ export const POSSystem: React.FC<POSSystemProps> = ({ products }) => {
                   <span className="block font-bold text-sm text-gray-900">
                     {selectedSizeProduct.adultSizeDesc || (isLuggageCoverProduct(selectedSizeProduct) ? 'Size L: 28" – 32"' : '150 cm × 100 cm')}
                   </span>
+                  {usesSeparateBlanketStock(selectedSizeProduct) && (
+                    <span className={`inline-block mt-2 text-[10px] font-bold uppercase tracking-wider ${
+                      getBlanketVariantStock(selectedSizeProduct, 'adult') <= 0 ? 'text-red-500' : 'text-emerald-600'
+                    }`}>
+                      Stock: {getBlanketVariantStock(selectedSizeProduct, 'adult')}
+                    </span>
+                  )}
                 </div>
                 <div className="mt-4 font-mono font-bold text-brand-flamingo text-sm">
                   RM {selectedSizeProduct.adultPrice || (isLuggageCoverProduct(selectedSizeProduct) ? 118 : 108)}

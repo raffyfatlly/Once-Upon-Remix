@@ -3,6 +3,27 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, where, getDocs, runTransaction, setDoc, getDoc, arrayUnion, limit } from 'firebase/firestore';
 import { getStorage, ref, uploadBytes, getDownloadURL, uploadString, StringFormat } from 'firebase/storage';
 import { Product, Order, SiteConfig, Subscriber, Ambassador } from './types';
+import { computeOrderStockUpdate, resolveCartItemBlanketSize } from './constants';
+
+const groupOrderItemsByProductId = (items: any[] = []) => {
+  const map = new Map<string, { id: string; babyQty: number; adultQty: number; unknownQty: number; sampleItem: any }>();
+  items.forEach(item => {
+    if (!item) return;
+    let docId = item.baseProductId || item.id;
+    if (typeof docId === 'string' && docId.endsWith('-protected')) {
+      docId = docId.replace(/-protected$/, '');
+    }
+    if (!docId || typeof docId !== 'string') return;
+    const qty = Number(item.quantity || 1);
+    const size = resolveCartItemBlanketSize(item);
+    const entry = map.get(docId) || { id: docId, babyQty: 0, adultQty: 0, unknownQty: 0, sampleItem: item };
+    if (size === 'baby') entry.babyQty += qty;
+    else if (size === 'adult') entry.adultQty += qty;
+    else entry.unknownQty += qty;
+    map.set(docId, entry);
+  });
+  return Array.from(map.values());
+};
 
 // ------------------------------------------------------------------
 // CONFIGURATION
@@ -113,24 +134,15 @@ export const createOrderInDb = async (orderData: Omit<Order, 'id'>) => {
   // Use a transaction to safely increment the order counter AND deduct stock
   return await runTransaction(db, async (transaction) => {
     
-    // 2. STOCK CHECK: Read all product documents involved in the order first
-    const productReads = orderData.items.map(item => {
-      let docId = item.baseProductId || item.id;
-      if (typeof docId === 'string' && docId.endsWith('-protected')) {
-        docId = docId.replace(/-protected$/, '');
-      }
-      const ref = doc(db, 'products', docId);
-      return { ref, id: docId, qty: item.quantity };
-    });
+    // 2. STOCK CHECK: Group items by product document ID and read each once
+    const groupedItems = groupOrderItemsByProductId(orderData.items);
+    const productReads = groupedItems.map(entry => ({
+      ...entry,
+      qty: entry.babyQty + entry.adultQty + entry.unknownQty,
+      ref: doc(db, 'products', entry.id)
+    }));
 
     const productDocs = await Promise.all(productReads.map(p => transaction.get(p.ref)));
-
-    // Check availability for each item
-    productDocs.forEach((docSnapshot, index) => {
-      const requestedItem = productReads[index];
-      // Note: If doc doesn't exist yet in DB (e.g. newly added ticket or custom product), 
-      // we will automatically initialize it in section 4 instead of failing the transaction.
-    });
 
     // 3. COUNTER CHECK: Reference the counter document
     const counterRef = doc(db, 'counters', 'orderCounter');
@@ -151,15 +163,11 @@ export const createOrderInDb = async (orderData: Omit<Order, 'id'>) => {
     productDocs.forEach((docSnapshot, index) => {
       const requestedItem = productReads[index];
       if (docSnapshot.exists()) {
-        const productData = docSnapshot.data();
-        const currentStock = (productData && productData.stock) || 0;
-        const newStock = currentStock - requestedItem.qty;
-        transaction.update(requestedItem.ref, { stock: newStock });
+        const productData = docSnapshot.data() as Partial<Product>;
+        const stockUpdate = computeOrderStockUpdate(productData, requestedItem, 'deduct');
+        transaction.update(requestedItem.ref, stockUpdate);
       } else {
-        const itemInfo = orderData.items.find(i => {
-          const rawId = i.baseProductId || i.id;
-          return rawId.replace(/-protected$/, '') === requestedItem.id;
-        });
+        const itemInfo = requestedItem.sampleItem;
         const isTicket = itemInfo?.collection === 'Cakenic Ticket' || itemInfo?.category === 'Event Ticket' || Boolean(itemInfo?.isCakenicOnly) || requestedItem.id.startsWith('cakenic');
         if (isTicket) {
           transaction.set(requestedItem.ref, {
@@ -226,28 +234,20 @@ export const restoreStockForOrder = async (orderId: string, newStatus: 'cancelle
       return;
     }
 
-    // 2. Read all Product Docs involved
-    const productReads = orderData.items.map(item => {
-      let docId = item.baseProductId || item.id;
-      if (typeof docId === 'string' && docId.endsWith('-protected')) {
-        docId = docId.replace(/-protected$/, '');
-      }
-      const ref = doc(db, 'products', docId);
-      return { ref, qty: item.quantity };
-    });
+    // 2. Read all unique Product Docs involved
+    const productReads = groupOrderItemsByProductId(orderData.items).map(entry => ({
+      ...entry,
+      ref: doc(db, 'products', entry.id)
+    }));
 
     const productDocs = await Promise.all(productReads.map(p => transaction.get(p.ref)));
 
     // 3. Write Updates (Restore Stock)
     productDocs.forEach((docSnapshot, index) => {
       if (docSnapshot.exists()) {
-        const currentData = docSnapshot.data();
-        const currentStock = currentData.stock || 0;
-        const qtyToRestore = productReads[index].qty;
-        
-        transaction.update(productReads[index].ref, {
-          stock: currentStock + qtyToRestore
-        });
+        const currentData = docSnapshot.data() as Partial<Product>;
+        const stockUpdate = computeOrderStockUpdate(currentData, productReads[index], 'restore');
+        transaction.update(productReads[index].ref, stockUpdate);
       }
     });
 
@@ -276,25 +276,18 @@ export const reDeductStockForOrder = async (orderId: string, newStatus: string =
 
     // Deduct stock for all items
     if (orderData.items && Array.isArray(orderData.items)) {
-      const productReads = orderData.items.map(item => {
-        let docId = item.baseProductId || item.id;
-        if (typeof docId === 'string' && docId.endsWith('-protected')) {
-          docId = docId.replace(/-protected$/, '');
-        }
-        const ref = doc(db, 'products', docId);
-        return { ref, qty: item.quantity };
-      });
+      const productReads = groupOrderItemsByProductId(orderData.items).map(entry => ({
+        ...entry,
+        ref: doc(db, 'products', entry.id)
+      }));
 
       const productDocs = await Promise.all(productReads.map(p => transaction.get(p.ref)));
 
       productDocs.forEach((docSnapshot, index) => {
         if (docSnapshot.exists()) {
-          const currentData = docSnapshot.data();
-          const currentStock = currentData.stock || 0;
-          const qtyToDeduct = productReads[index].qty;
-          transaction.update(productReads[index].ref, {
-            stock: Math.max(0, currentStock - qtyToDeduct)
-          });
+          const currentData = docSnapshot.data() as Partial<Product>;
+          const stockUpdate = computeOrderStockUpdate(currentData, productReads[index], 'rededuct');
+          transaction.update(productReads[index].ref, stockUpdate);
         }
       });
     }

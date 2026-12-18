@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Product } from '../types';
 import { ShoppingBag, Sparkles, Loader2, Check, Clock } from 'lucide-react';
+import { usesSeparateBlanketStock, getBlanketVariantStock, getBlanketTotalDisplayStock } from '../constants';
 
 interface ProductCardProps {
   product: Product;
@@ -13,7 +14,10 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, onClick }) => {
   const [addState, setAddState] = useState<'idle' | 'loading' | 'success'>('idle');
 
-  const stock = product.stock || 0;
+  const separateBlanket = usesSeparateBlanketStock(product);
+  const babyStock = separateBlanket ? getBlanketVariantStock(product, 'baby') : 0;
+  const adultStock = separateBlanket ? getBlanketVariantStock(product, 'adult') : 0;
+  const stock = separateBlanket ? getBlanketTotalDisplayStock(product) : (product.stock || 0);
   const isLuggage = Boolean((product.collection && product.collection.toLowerCase().includes('luggage')) || (product.category && product.category.toLowerCase().includes('luggage')));
   const isBlanket = !isLuggage && (!product.collection || product.collection === 'Blankets' || product.collection.toLowerCase().includes('blanket') || (product.category && product.category.toLowerCase().includes('blanket')));
   
@@ -24,6 +28,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (addState !== 'idle') return;
+    if (product.hasSizes) {
+      onClick(product);
+      return;
+    }
     
     setAddState('loading');
     setTimeout(() => {
@@ -116,6 +124,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
           ) : isSoldOut ? (
             <span className="font-serif italic text-[10px] md:text-xs text-red-500 mt-1 font-medium">
               Temporarily Sold Out
+            </span>
+          ) : separateBlanket && (babyStock <= 0 || adultStock <= 0 || babyStock <= 5 || adultStock <= 5) ? (
+            <span className="font-serif italic text-[11px] text-brand-flamingo mt-1">
+              Baby: {babyStock <= 0 ? 'Pre-order' : `${babyStock} left`} • Adult: {adultStock <= 0 ? 'Pre-order' : `${adultStock} left`}
             </span>
           ) : isLowStock && (
             <span className="font-serif italic text-xs text-brand-flamingo mt-1 animate-pulse">

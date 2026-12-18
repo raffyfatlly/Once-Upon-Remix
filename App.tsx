@@ -18,7 +18,7 @@ import { IntroOverlay } from './components/IntroOverlay';
 import { OurStory } from './components/OurStory';
 import { RefundPolicy, ShippingPolicy, PrivacyPolicy, TermsPolicy, BusinessInfoPolicy } from './components/Policies';
 import { LinkRedirector } from './components/LinkRedirector';
-import { getProductSlug, sortCollectionProducts } from './constants';
+import { getProductSlug, sortCollectionProducts, usesSeparateBlanketStock, getBlanketVariantStock, resolveCartItemBlanketSize } from './constants';
 import { AmbassadorLogin } from './components/AmbassadorLogin';
 import { AmbassadorDashboard } from './components/AmbassadorDashboard';
 import { CakenicLandingPage } from './components/CakenicLandingPage';
@@ -781,17 +781,27 @@ const App: React.FC = () => {
       return;
     }
 
-    const stock = product.stock || 0;
-    const productGroup = (!product.collection || product.collection === 'Blankets' || product.collection.toLowerCase().includes('blanket') || (product.category && product.category.toLowerCase().includes('blanket'))) ? 'Blankets' : 'Swaddle';
+    const isLuggage = Boolean((product.collection && product.collection.toLowerCase().includes('luggage')) || (product.category && product.category.toLowerCase().includes('luggage')) || product.productType === 'luggage-cover');
+    const productGroup = isLuggage
+      ? 'Luggage Cover'
+      : (!product.collection || product.collection === 'Blankets' || product.collection.toLowerCase().includes('blanket') || (product.category && product.category.toLowerCase().includes('blanket')))
+        ? 'Blankets'
+        : 'Swaddle';
     const isBlanket = productGroup === 'Blankets';
 
-    if (stock <= 0 && !isBlanket) {
+    const separateBlanket = usesSeparateBlanketStock(product);
+    const variantSize = separateBlanket ? (resolveCartItemBlanketSize(product) || 'baby') : null;
+    const stock = separateBlanket && variantSize
+      ? getBlanketVariantStock(product, variantSize)
+      : (product.stock || 0);
+
+    if (!isLuggage && stock <= 0 && !isBlanket) {
       alert(`Sorry, ${product.name} is currently sold out and cannot be pre-ordered.`);
       return;
     }
 
-    // Determine if this is a pre-order (stock <= 0)
-    const isPreOrder = stock <= 0 && isBlanket;
+    // Determine if this is a pre-order (stock <= 0 for blankets, or luggage)
+    const isPreOrder = isLuggage || (stock <= 0 && isBlanket);
 
     setCart(prev => {
       const mainProductsCount = prev.reduce((sum, item) => isAddonProduct(item) ? sum : sum + item.quantity, 0);

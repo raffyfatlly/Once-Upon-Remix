@@ -5,7 +5,7 @@ import { ArrowLeft, Minus, Plus, ShoppingBag, Truck, Info, Leaf, Loader2, Check,
 import { useParams, useNavigate } from 'react-router-dom';
 import { ProductCard } from './ProductCard';
 import { trackViewItem } from '../analytics';
-import { getProductSlug } from '../constants';
+import { getProductSlug, usesSeparateBlanketStock, getBlanketVariantStock } from '../constants';
 
 interface ProductDetailsProps {
   products: Product[];
@@ -103,6 +103,11 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
       const isLuggage = (product.collection && product.collection.toLowerCase().includes('luggage')) || (product.category && product.category.toLowerCase().includes('luggage'));
       const isAdult = selectedSize === 'adult';
       
+      const separateBlanket = usesSeparateBlanketStock(product);
+      const activeVariantStock = separateBlanket
+        ? getBlanketVariantStock(product, selectedSize)
+        : (product.stock || 0);
+
       const tailoredProduct = product.hasSizes ? { 
           ...product,
           id: `${product.id}-${selectedSize}`,
@@ -113,6 +118,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
           price: isAdult 
             ? (product.adultPrice || (isLuggage ? 118 : 108)) 
             : (product.babyPrice || (isLuggage ? 98 : 88)),
+          stock: separateBlanket ? activeVariantStock : product.stock,
           sizeOption: isLuggage ? (isAdult ? 'Size L' : 'Size M') : selectedSize,
           size: isLuggage 
             ? (isAdult ? (product.adultSizeDesc || 'Size L: 28" – 32" Luggage') : (product.babySizeDesc || 'Size M: 22" – 26" Luggage'))
@@ -170,10 +176,16 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
   }
 
   const galleryImages = [product.image, ...(product.additionalImages || [])];
-  const stock = product.stock || 0;
   const isLuggage = Boolean((product.collection && product.collection.toLowerCase().includes('luggage')) || (product.category && product.category.toLowerCase().includes('luggage')));
   const isBlanket = !isLuggage && (!product.collection || product.collection === 'Blankets' || product.collection.toLowerCase().includes('blanket') || (product.category && product.category.toLowerCase().includes('blanket')));
   const productGroup = isLuggage ? 'Luggage Cover' : (isBlanket ? 'Blankets' : 'Swaddle');
+
+  const separateBlanket = usesSeparateBlanketStock(product);
+  const babyVariantStock = separateBlanket ? getBlanketVariantStock(product, 'baby') : (product.stock || 0);
+  const adultVariantStock = separateBlanket ? getBlanketVariantStock(product, 'adult') : (product.stock || 0);
+  const stock = separateBlanket
+    ? (selectedSize === 'adult' ? adultVariantStock : babyVariantStock)
+    : (product.stock || 0);
 
   const isPreOrder = isLuggage || (stock <= 0 && isBlanket) || Boolean((product as any).isPreOrder) || (product.badge || '').toLowerCase().includes('pre-order');
   const isSoldOut = stock <= 0 && !isBlanket && !isLuggage && !isPreOrder;
@@ -305,7 +317,12 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
               </div>
               <div className="flex gap-4">
                 <button
-                  onClick={() => setSelectedSize('baby')}
+                  onClick={() => {
+                    setSelectedSize('baby');
+                    if (separateBlanket && babyVariantStock > 0 && quantity > babyVariantStock) {
+                      setQuantity(Math.max(1, babyVariantStock));
+                    }
+                  }}
                   className={`flex flex-col items-center justify-center p-4 border rounded-[2px] transition-all duration-300 flex-1 sm:flex-none sm:w-44 ${selectedSize === 'baby' ? 'border-brand-flamingo bg-brand-flamingo/5 text-brand-flamingo' : 'border-brand-latte/30 hover:border-brand-latte text-gray-500 bg-white'}`}
                 >
                   <span className="font-bold text-sm">{isLuggage ? 'Size M' : 'Baby'}</span>
@@ -313,9 +330,25 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
                     {isLuggage ? (product.babySizeDesc || '22" – 26" Luggage') : (product.babySizeDesc || '70 cm × 100 cm')}
                   </span>
                   <span className="text-xs font-bold mt-2">RM {product.babyPrice || (isLuggage ? 98 : 88)}</span>
+                  {separateBlanket && (
+                    <span className={`text-[9px] mt-1 font-semibold uppercase tracking-wider ${
+                      babyVariantStock <= 0
+                        ? 'text-brand-gold'
+                        : babyVariantStock <= 5
+                          ? 'text-brand-flamingo'
+                          : 'text-emerald-600'
+                    }`}>
+                      {babyVariantStock <= 0 ? 'Pre-order' : babyVariantStock <= 5 ? `Only ${babyVariantStock} left` : 'In Stock'}
+                    </span>
+                  )}
                 </button>
                 <button
-                  onClick={() => setSelectedSize('adult')}
+                  onClick={() => {
+                    setSelectedSize('adult');
+                    if (separateBlanket && adultVariantStock > 0 && quantity > adultVariantStock) {
+                      setQuantity(Math.max(1, adultVariantStock));
+                    }
+                  }}
                   className={`flex flex-col items-center justify-center p-4 border rounded-[2px] transition-all duration-300 flex-1 sm:flex-none sm:w-44 ${selectedSize === 'adult' ? 'border-brand-flamingo bg-brand-flamingo/5 text-brand-flamingo' : 'border-brand-latte/30 hover:border-brand-latte text-gray-500 bg-white'}`}
                 >
                   <span className="font-bold text-sm">{isLuggage ? 'Size L' : 'Adult'}</span>
@@ -323,6 +356,17 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
                     {isLuggage ? (product.adultSizeDesc || '28" – 32" Luggage') : (product.adultSizeDesc || '150 cm × 100 cm')}
                   </span>
                   <span className="text-xs font-bold mt-2">RM {product.adultPrice || (isLuggage ? 118 : 108)}</span>
+                  {separateBlanket && (
+                    <span className={`text-[9px] mt-1 font-semibold uppercase tracking-wider ${
+                      adultVariantStock <= 0
+                        ? 'text-brand-gold'
+                        : adultVariantStock <= 5
+                          ? 'text-brand-flamingo'
+                          : 'text-emerald-600'
+                    }`}>
+                      {adultVariantStock <= 0 ? 'Pre-order' : adultVariantStock <= 5 ? `Only ${adultVariantStock} left` : 'In Stock'}
+                    </span>
+                  )}
                 </button>
               </div>
               {isLuggage && (

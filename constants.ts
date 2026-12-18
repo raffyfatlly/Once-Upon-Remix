@@ -207,3 +207,154 @@ export const isEastMalaysiaAddress = (address: string = '', postcode: string = '
   return false;
 };
 
+export const isBlanketProductType = (p?: Partial<Product> | null): boolean => {
+  if (!p) return false;
+  const col = (p.collection || '').toLowerCase();
+  const cat = (p.category || '').toLowerCase();
+  const name = (p.name || '').toLowerCase();
+  const pt = (p.productType || '').toLowerCase();
+
+  if (
+    p.isCakenicOnly ||
+    pt === 'ticket' ||
+    col.includes('cakenic') ||
+    cat.includes('ticket')
+  ) {
+    return false;
+  }
+
+  if (pt === 'luggage-cover' || col.includes('luggage') || cat.includes('luggage')) {
+    return false;
+  }
+
+  const isOil = /\bhair oil\b|\bbody oil\b|\bessential oil\b|\bperfume oil\b|\boil\b/.test(name);
+  if (
+    p.isCheckoutAddon ||
+    pt === 'addon' ||
+    col.includes('add-on') ||
+    col.includes('addon') ||
+    cat.includes('add-on') ||
+    cat.includes('addon') ||
+    name.includes('perfume') ||
+    isOil ||
+    name.includes('mirror') ||
+    name.includes('gift card') ||
+    name.includes('gift box') ||
+    name.includes('edition box')
+  ) {
+    return false;
+  }
+
+  if (pt === 'swaddle' || col.includes('swaddle') || cat.includes('swaddle')) {
+    return false;
+  }
+
+  return (
+    pt === 'blanket' ||
+    !p.collection ||
+    col === 'blankets' ||
+    col.includes('blanket') ||
+    cat.includes('blanket')
+  );
+};
+
+export const usesSeparateBlanketStock = (p?: Partial<Product> | null): boolean => {
+  if (!p || !isBlanketProductType(p)) return false;
+  return Boolean(
+    p.hasSizes ||
+    p.babyStock !== undefined ||
+    p.adultStock !== undefined
+  );
+};
+
+export const getBlanketVariantStock = (p: Partial<Product> | null | undefined, size: 'baby' | 'adult'): number => {
+  if (!p) return 0;
+  if (size === 'adult') {
+    return p.adultStock !== undefined && p.adultStock !== null
+      ? Number(p.adultStock)
+      : Number(p.stock || 0);
+  }
+  return p.babyStock !== undefined && p.babyStock !== null
+    ? Number(p.babyStock)
+    : Number(p.stock || 0);
+};
+
+export const getBlanketCombinedStock = (babyStock: number, adultStock: number): number => {
+  const b = Number(babyStock) || 0;
+  const a = Number(adultStock) || 0;
+  const positiveTotal = Math.max(0, b) + Math.max(0, a);
+  if (positiveTotal > 0) return positiveTotal;
+  return b + a;
+};
+
+export const getBlanketTotalDisplayStock = (p?: Partial<Product> | null): number => {
+  if (!p) return 0;
+  if (!usesSeparateBlanketStock(p)) return Number(p.stock || 0);
+  return getBlanketCombinedStock(
+    getBlanketVariantStock(p, 'baby'),
+    getBlanketVariantStock(p, 'adult')
+  );
+};
+
+export const resolveCartItemBlanketSize = (item: { sizeOption?: string; id?: string; name?: string }): 'baby' | 'adult' | null => {
+  const sizeOpt = (item.sizeOption || '').trim().toLowerCase();
+  if (sizeOpt === 'adult' || sizeOpt.includes('adult')) return 'adult';
+  if (sizeOpt === 'baby' || sizeOpt.includes('baby')) return 'baby';
+
+  const idLower = (item.id || '').toLowerCase();
+  if (idLower.endsWith('-adult') || idLower.endsWith('-adult-protected')) return 'adult';
+  if (idLower.endsWith('-baby') || idLower.endsWith('-baby-protected')) return 'baby';
+
+  const nameLower = (item.name || '').toLowerCase();
+  if (/\(adult\b/.test(nameLower)) return 'adult';
+  if (/\(baby\b/.test(nameLower)) return 'baby';
+
+  return null;
+};
+
+export const computeOrderStockUpdate = (
+  productData: Partial<Product>,
+  deltas: { babyQty: number; adultQty: number; unknownQty: number },
+  mode: 'deduct' | 'restore' | 'rededuct'
+): Partial<Product> => {
+  const totalQty = (deltas.babyQty || 0) + (deltas.adultQty || 0) + (deltas.unknownQty || 0);
+
+  if (usesSeparateBlanketStock(productData)) {
+    const curBaby = getBlanketVariantStock(productData, 'baby');
+    const curAdult = getBlanketVariantStock(productData, 'adult');
+    const babyDelta = (deltas.babyQty || 0) + (deltas.unknownQty || 0);
+    const adultDelta = deltas.adultQty || 0;
+
+    let newBaby = curBaby;
+    let newAdult = curAdult;
+
+    if (mode === 'deduct') {
+      newBaby = curBaby - babyDelta;
+      newAdult = curAdult - adultDelta;
+    } else if (mode === 'restore') {
+      newBaby = curBaby + babyDelta;
+      newAdult = curAdult + adultDelta;
+    } else {
+      newBaby = Math.max(0, curBaby - babyDelta);
+      newAdult = Math.max(0, curAdult - adultDelta);
+    }
+
+    return {
+      babyStock: newBaby,
+      adultStock: newAdult,
+      stock: getBlanketCombinedStock(newBaby, newAdult),
+    };
+  }
+
+  const curStock = Number(productData.stock || 0);
+  const newStock =
+    mode === 'deduct'
+      ? curStock - totalQty
+      : mode === 'restore'
+        ? curStock + totalQty
+        : Math.max(0, curStock - totalQty);
+
+  return { stock: newStock };
+};
+
+

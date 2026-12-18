@@ -13,6 +13,8 @@ export interface Product {
   category?: string;
   size?: string;
   stock?: number;
+  babyStock?: number;
+  adultStock?: number;
   hasSizes?: boolean;
   babyPrice?: number;
   babySizeDesc?: string;

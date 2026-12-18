@@ -5,6 +5,7 @@ import {
   Database, AlertTriangle, Box, Search, Filter, ShieldAlert, Sparkles, Tag, Layers
 } from 'lucide-react';
 import { addProductToDb, updateProductInDb, deleteProductFromDb, uploadImage } from '../../firebase';
+import { usesSeparateBlanketStock, getBlanketVariantStock, getBlanketCombinedStock } from '../../constants';
 
 interface ProductManagerProps {
   products: Product[];
@@ -298,6 +299,8 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
     category: 'Luggage Cover',
     size: 'Size M: 22"–26" / Size L: 28"–32"',
     stock: 0,
+    babyStock: 0,
+    adultStock: 0,
     hasSizes: true,
     babyPrice: 98,
     adultPrice: 118,
@@ -340,6 +343,8 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
         category: 'Blankets',
         productType: 'blanket',
         hasSizes: true,
+        babyStock: prev.babyStock ?? prev.stock ?? 0,
+        adultStock: prev.adultStock ?? prev.stock ?? 0,
         price: 185,
         babyPrice: 185,
         adultPrice: 225,
@@ -392,13 +397,18 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
 
   const handleEdit = (product: Product) => {
     const isLuggage = isLuggageCoverProduct(product);
+    const isSepBlanket = usesSeparateBlanketStock(product);
+    const initialBabyStock = isSepBlanket ? getBlanketVariantStock(product, 'baby') : (product.stock ?? 0);
+    const initialAdultStock = isSepBlanket ? getBlanketVariantStock(product, 'adult') : (product.stock ?? 0);
     setFormData({
       ...product,
       collection: product.collection || (isLuggage ? 'Luggage Cover' : 'Blankets'),
       category: product.category || (isLuggage ? 'Luggage Cover' : ''),
       additionalImages: product.additionalImages || [],
       size: product.size || (isLuggage ? 'Size M: 22"–26" / Size L: 28"–32"' : ''),
-      stock: product.stock !== undefined ? product.stock : 0,
+      stock: isSepBlanket ? getBlanketCombinedStock(initialBabyStock, initialAdultStock) : (product.stock !== undefined ? product.stock : 0),
+      babyStock: initialBabyStock,
+      adultStock: initialAdultStock,
       hasSizes: product.hasSizes !== undefined ? product.hasSizes : isLuggage,
       babyPrice: product.babyPrice !== undefined ? product.babyPrice : (isLuggage ? 88 : 88),
       adultPrice: product.adultPrice !== undefined ? product.adultPrice : (isLuggage ? 108 : 108),
@@ -440,6 +450,8 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
       category: defaultCollection,
       size: isLuggage ? 'Size M: 22"–26" / Size L: 28"–32"' : '',
       stock: 0,
+      babyStock: 0,
+      adultStock: 0,
       hasSizes: isLuggage,
       babyPrice: isLuggage ? 98 : 185,
       adultPrice: isLuggage ? 118 : 225,
@@ -682,6 +694,17 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
         productType: formData.productType || (isLuggage ? 'luggage-cover' : 'blanket'),
         noSizeReplacement: Boolean(formData.noSizeReplacement || isLuggage),
       };
+
+      if (usesSeparateBlanketStock(cleanData)) {
+        const bStock = Number(cleanData.babyStock ?? 0);
+        const aStock = Number(cleanData.adultStock ?? 0);
+        cleanData.babyStock = bStock;
+        cleanData.adultStock = aStock;
+        cleanData.stock = getBlanketCombinedStock(bStock, aStock);
+      } else {
+        delete cleanData.babyStock;
+        delete cleanData.adultStock;
+      }
 
       if (editingProduct && editingProduct.id) {
         const { id, ...data } = cleanData;
@@ -950,15 +973,24 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2">Stock Quantity</label>
-                <input 
-                  required 
-                  type="number" 
-                  min="0" 
-                  className="w-full border p-3 text-sm focus:border-brand-flamingo outline-none bg-brand-grey/5 font-mono" 
-                  value={formData.stock} 
-                  onChange={e => setFormData({...formData, stock: Number(e.target.value)})} 
-                />
+                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2">
+                  {usesSeparateBlanketStock(formData) ? 'Total Stock (Baby + Adult)' : 'Stock Quantity'}
+                </label>
+                {usesSeparateBlanketStock(formData) ? (
+                  <div className="w-full border p-3 text-sm bg-gray-100/70 text-gray-700 font-mono flex items-center justify-between">
+                    <span>{getBlanketCombinedStock(Number(formData.babyStock ?? 0), Number(formData.adultStock ?? 0))}</span>
+                    <span className="text-[9px] font-sans text-gray-400 uppercase tracking-wider">Set below</span>
+                  </div>
+                ) : (
+                  <input 
+                    required 
+                    type="number" 
+                    min="0" 
+                    className="w-full border p-3 text-sm focus:border-brand-flamingo outline-none bg-brand-grey/5 font-mono" 
+                    value={formData.stock} 
+                    onChange={e => setFormData({...formData, stock: Number(e.target.value)})} 
+                  />
+                )}
               </div>
 
               <div>
@@ -1059,14 +1091,34 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
                       <span className="text-[10px] text-gray-400 font-mono">babyPrice</span>
                     </p>
                     <div className="flex flex-col gap-3">
-                      <div>
-                        <label className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider mb-1">Price (RM)</label>
-                        <input 
-                          type="number" 
-                          className="w-full border p-2 text-sm focus:border-brand-flamingo outline-none bg-white font-mono" 
-                          value={formData.babyPrice} 
-                          onChange={e => setFormData({...formData, babyPrice: Number(e.target.value)})} 
-                        />
+                      <div className={!isCurrentFormLuggage ? 'grid grid-cols-2 gap-2' : ''}>
+                        <div>
+                          <label className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider mb-1">Price (RM)</label>
+                          <input 
+                            type="number" 
+                            className="w-full border p-2 text-sm focus:border-brand-flamingo outline-none bg-white font-mono" 
+                            value={formData.babyPrice} 
+                            onChange={e => setFormData({...formData, babyPrice: Number(e.target.value)})} 
+                          />
+                        </div>
+                        {!isCurrentFormLuggage && usesSeparateBlanketStock(formData) && (
+                          <div>
+                            <label className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider mb-1">Baby Stock</label>
+                            <input 
+                              type="number" 
+                              className="w-full border p-2 text-sm focus:border-brand-flamingo outline-none bg-white font-mono" 
+                              value={formData.babyStock ?? 0} 
+                              onChange={e => {
+                                const val = Number(e.target.value);
+                                setFormData(prev => ({
+                                  ...prev,
+                                  babyStock: val,
+                                  stock: getBlanketCombinedStock(val, Number(prev.adultStock ?? 0))
+                                }));
+                              }} 
+                            />
+                          </div>
+                        )}
                       </div>
                       <div>
                         <label className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider mb-1">Dimensions / Description</label>
@@ -1087,14 +1139,34 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
                       <span className="text-[10px] text-gray-400 font-mono">adultPrice</span>
                     </p>
                     <div className="flex flex-col gap-3">
-                      <div>
-                        <label className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider mb-1">Price (RM)</label>
-                        <input 
-                          type="number" 
-                          className="w-full border p-2 text-sm focus:border-brand-flamingo outline-none bg-white font-mono" 
-                          value={formData.adultPrice} 
-                          onChange={e => setFormData({...formData, adultPrice: Number(e.target.value)})} 
-                        />
+                      <div className={!isCurrentFormLuggage ? 'grid grid-cols-2 gap-2' : ''}>
+                        <div>
+                          <label className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider mb-1">Price (RM)</label>
+                          <input 
+                            type="number" 
+                            className="w-full border p-2 text-sm focus:border-brand-flamingo outline-none bg-white font-mono" 
+                            value={formData.adultPrice} 
+                            onChange={e => setFormData({...formData, adultPrice: Number(e.target.value)})} 
+                          />
+                        </div>
+                        {!isCurrentFormLuggage && usesSeparateBlanketStock(formData) && (
+                          <div>
+                            <label className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider mb-1">Adult Stock</label>
+                            <input 
+                              type="number" 
+                              className="w-full border p-2 text-sm focus:border-brand-flamingo outline-none bg-white font-mono" 
+                              value={formData.adultStock ?? 0} 
+                              onChange={e => {
+                                const val = Number(e.target.value);
+                                setFormData(prev => ({
+                                  ...prev,
+                                  adultStock: val,
+                                  stock: getBlanketCombinedStock(Number(prev.babyStock ?? 0), val)
+                                }));
+                              }} 
+                            />
+                          </div>
+                        )}
                       </div>
                       <div>
                         <label className="block text-[9px] font-bold text-gray-500 uppercase tracking-wider mb-1">Dimensions / Description</label>
@@ -1681,17 +1753,33 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
 
                       {/* Stock & Live Indicator */}
                       <div className="flex items-center justify-between gap-2 mt-1">
-                        <div className="flex items-center gap-1">
-                          <Box size={11} className="text-gray-400" />
-                          <span className={`text-[10px] font-bold uppercase tracking-wide ${
-                            (product.stock || 0) <= 0 
-                              ? 'text-red-500 font-extrabold' 
-                              : (product.stock || 0) <= 5 
-                              ? 'text-amber-600' 
-                              : 'text-gray-500'
-                          }`}>
-                            {(product.stock || 0) <= 0 ? 'Out of Stock' : `Stock: ${product.stock}`}
-                          </span>
+                        <div className="flex items-center gap-1 min-w-0">
+                          <Box size={11} className="text-gray-400 flex-shrink-0" />
+                          {usesSeparateBlanketStock(product) ? (() => {
+                            const bStock = getBlanketVariantStock(product, 'baby');
+                            const aStock = getBlanketVariantStock(product, 'adult');
+                            return (
+                              <span className="text-[10px] font-bold uppercase tracking-wide flex items-center gap-1.5 flex-wrap">
+                                <span className={bStock <= 0 ? 'text-red-500' : bStock <= 5 ? 'text-amber-600' : 'text-gray-600'}>
+                                  Baby: {bStock}
+                                </span>
+                                <span className="text-gray-300">|</span>
+                                <span className={aStock <= 0 ? 'text-red-500' : aStock <= 5 ? 'text-amber-600' : 'text-gray-600'}>
+                                  Adult: {aStock}
+                                </span>
+                              </span>
+                            );
+                          })() : (
+                            <span className={`text-[10px] font-bold uppercase tracking-wide ${
+                              (product.stock || 0) <= 0 
+                                ? 'text-red-500 font-extrabold' 
+                                : (product.stock || 0) <= 5 
+                                ? 'text-amber-600' 
+                                : 'text-gray-500'
+                            }`}>
+                              {(product.stock || 0) <= 0 ? 'Out of Stock' : `Stock: ${product.stock}`}
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1">

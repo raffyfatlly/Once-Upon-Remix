@@ -6,6 +6,40 @@ import { GoogleGenAI } from "@google/genai";
 import nodemailer from "nodemailer";
 import { db } from "./firebase";
 import { collection, query, where, getDocs, limit, doc, getDoc, updateDoc, arrayUnion } from "firebase/firestore";
+import { computeOrderStockUpdate, resolveCartItemBlanketSize } from "./constants";
+
+const reDeductOrderStockInServer = async (items: any[], logLabel: string) => {
+  if (!db || !Array.isArray(items) || items.length === 0) return;
+  const grouped = new Map<string, { babyQty: number; adultQty: number; unknownQty: number }>();
+  for (const item of items) {
+    if (!item) continue;
+    let docId = item.baseProductId || item.id;
+    if (typeof docId === 'string' && docId.endsWith('-protected')) {
+      docId = docId.replace(/-protected$/, '');
+    }
+    if (!docId || typeof docId !== 'string') continue;
+    const qty = Number(item.quantity || 1);
+    const size = resolveCartItemBlanketSize(item);
+    const entry = grouped.get(docId) || { babyQty: 0, adultQty: 0, unknownQty: 0 };
+    if (size === 'baby') entry.babyQty += qty;
+    else if (size === 'adult') entry.adultQty += qty;
+    else entry.unknownQty += qty;
+    grouped.set(docId, entry);
+  }
+
+  for (const [docId, deltas] of grouped.entries()) {
+    try {
+      const prodRef = doc(db, 'products', docId);
+      const prodSnap = await getDoc(prodRef);
+      if (prodSnap.exists()) {
+        const stockUpdate = computeOrderStockUpdate(prodSnap.data(), deltas, 'rededuct');
+        await updateDoc(prodRef, stockUpdate);
+      }
+    } catch (stockErr) {
+      console.warn(`[${logLabel}] Could not re-deduct stock for product ${docId}:`, stockErr);
+    }
+  }
+};
 
 export const DEFAULT_CHIP_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAx4pspTG+p6wBuVxnYUXT
@@ -503,24 +537,7 @@ async function startServer() {
         if (orderDocRef) {
           // If order was mistakenly marked as cancelled or failed, re-deduct stock!
           if (orderData && (orderData.status === 'cancelled' || orderData.status === 'failed') && Array.isArray(orderData.items)) {
-            for (const item of orderData.items) {
-              let docId = item.baseProductId || item.id;
-              if (typeof docId === 'string' && docId.endsWith('-protected')) {
-                docId = docId.replace(/-protected$/, '');
-              }
-              if (docId) {
-                try {
-                  const prodRef = doc(db, 'products', docId);
-                  const prodSnap = await getDoc(prodRef);
-                  if (prodSnap.exists()) {
-                    const currentStock = prodSnap.data().stock || 0;
-                    await updateDoc(prodRef, { stock: Math.max(0, currentStock - (item.quantity || 1)) });
-                  }
-                } catch (stockErr) {
-                  console.warn(`[CHIP Webhook] Could not re-deduct stock for product ${docId}:`, stockErr);
-                }
-              }
-            }
+            await reDeductOrderStockInServer(orderData.items, 'CHIP Webhook');
           }
 
           await updateDoc(orderDocRef, {
@@ -701,24 +718,7 @@ async function startServer() {
     if (paidMatch) {
       // Re-deduct product stock if order was previously cancelled or failed
       if ((orderData.status === 'cancelled' || orderData.status === 'failed') && Array.isArray(orderData.items)) {
-        for (const item of orderData.items) {
-          let docId = item.baseProductId || item.id;
-          if (typeof docId === 'string' && docId.endsWith('-protected')) {
-            docId = docId.replace(/-protected$/, '');
-          }
-          if (docId) {
-            try {
-              const prodRef = doc(db, 'products', docId);
-              const prodSnap = await getDoc(prodRef);
-              if (prodSnap.exists()) {
-                const currentStock = prodSnap.data().stock || 0;
-                await updateDoc(prodRef, { stock: Math.max(0, currentStock - (item.quantity || 1)) });
-              }
-            } catch (stockErr) {
-              console.warn(`[CHIP Verify] Could not re-deduct stock for product ${docId}:`, stockErr);
-            }
-          }
-        }
+        await reDeductOrderStockInServer(orderData.items, 'CHIP Verify');
       }
 
       // Update Firestore document to PAID
@@ -883,24 +883,7 @@ async function startServer() {
 
       // Re-deduct product stock if order was previously cancelled or failed
       if ((orderData.status === 'cancelled' || orderData.status === 'failed') && Array.isArray(orderData.items)) {
-        for (const item of orderData.items) {
-          let docId = item.baseProductId || item.id;
-          if (typeof docId === 'string' && docId.endsWith('-protected')) {
-            docId = docId.replace(/-protected$/, '');
-          }
-          if (docId) {
-            try {
-              const prodRef = doc(db, 'products', docId);
-              const prodSnap = await getDoc(prodRef);
-              if (prodSnap.exists()) {
-                const currentStock = prodSnap.data().stock || 0;
-                await updateDoc(prodRef, { stock: Math.max(0, currentStock - (item.quantity || 1)) });
-              }
-            } catch (stockErr) {
-              console.warn(`[Force Paid] Could not re-deduct stock for product ${docId}:`, stockErr);
-            }
-          }
-        }
+        await reDeductOrderStockInServer(orderData.items, 'Force Paid');
       }
 
       await updateDoc(orderDocRef, {
