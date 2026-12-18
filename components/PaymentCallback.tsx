@@ -1,11 +1,12 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { CheckCircle, XCircle, ArrowRight, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { CheckCircle, XCircle, ArrowRight, Loader2, AlertCircle, RefreshCw, MapPin, Clock } from 'lucide-react';
 import { updateOrderStatusInDb, restoreStockForOrder, getOrderById } from '../firebase';
 import { trackPurchase } from '../analytics';
 import { CakenicTicketView } from './CakenicTicketView';
 import { Order } from '../types';
+import { DEFAULT_NEXT_DAY_PICKUP_CONFIG, isNextDayPickupOrder } from '../constants';
 
 export const PaymentCallback: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -255,9 +256,37 @@ export const PaymentCallback: React.FC = () => {
                     Order #{displayOrderId}
                   </div>
                 )}
-                <p className="font-sans text-gray-500 mb-8 text-sm leading-relaxed">
+                <p className="font-sans text-gray-500 mb-6 text-sm leading-relaxed">
                   Thank you for your purchase from Once Upon. Your order has been confirmed and a receipt has been sent to your email.
                 </p>
+                {order && isNextDayPickupOrder(order) && (
+                  <div className="w-full text-left bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 mb-6 text-xs text-emerald-950 space-y-2">
+                    <div className="flex items-center justify-between border-b border-emerald-200/70 pb-2">
+                      <span className="font-bold uppercase tracking-widest text-[10px] text-emerald-800 flex items-center gap-1.5">
+                        <MapPin size={12} /> Next-Day Self Pickup
+                      </span>
+                      <span className="font-bold text-[10px] uppercase bg-white px-2 py-0.5 rounded-full border border-emerald-200">
+                        RM 0
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-emerald-800/70 block">Address</span>
+                      <p className="font-semibold text-gray-900">{order.pickupLocation || DEFAULT_NEXT_DAY_PICKUP_CONFIG.address}</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-emerald-800/70 block">Ready Date</span>
+                        <p className="font-semibold text-emerald-900">{order.pickupDate || 'Next Day'}</p>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-emerald-800/70 flex items-center gap-1">
+                          <Clock size={10} /> Pickup Hours
+                        </span>
+                        <p className="font-semibold text-gray-900">{order.pickupHours || DEFAULT_NEXT_DAY_PICKUP_CONFIG.hours}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <button 
                   onClick={() => navigate('/')}
                   className="bg-brand-flamingo text-white px-8 py-3.5 font-sans uppercase tracking-[0.2em] text-[10px] font-bold hover:bg-brand-gold transition-colors rounded-full flex items-center gap-2 shadow-md hover:shadow-lg"
@@ -393,6 +422,18 @@ export const PaymentCallback: React.FC = () => {
                     <span className="font-bold text-gray-900 font-mono">#{displayOrderId}</span>
                   </div>
                 </div>
+
+                {order && isNextDayPickupOrder(order) && (
+                  <div className="w-full max-w-sm text-left bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 mb-6 text-xs text-emerald-950 space-y-1.5">
+                    <div className="font-bold uppercase tracking-widest text-[10px] text-emerald-800 flex items-center gap-1.5">
+                      <MapPin size={12} /> Self-Pickup Location
+                    </div>
+                    <p className="font-semibold text-gray-900">{order.pickupLocation || DEFAULT_NEXT_DAY_PICKUP_CONFIG.address}</p>
+                    <p className="text-[11px] text-emerald-900">
+                      Ready: <strong>{order.pickupDate || 'Next Day'}</strong> • Hours: <strong>{order.pickupHours || DEFAULT_NEXT_DAY_PICKUP_CONFIG.hours}</strong>
+                    </p>
+                  </div>
+                )}
 
                 <div className="flex flex-col gap-3 w-full max-w-sm">
                   <a 

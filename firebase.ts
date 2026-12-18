@@ -2,8 +2,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, where, getDocs, runTransaction, setDoc, getDoc, arrayUnion, limit } from 'firebase/firestore';
 import { getStorage, ref, uploadBytes, getDownloadURL, uploadString, StringFormat } from 'firebase/storage';
-import { Product, Order, SiteConfig, Subscriber, Ambassador } from './types';
-import { computeOrderStockUpdate, resolveCartItemBlanketSize } from './constants';
+import { Product, Order, SiteConfig, Subscriber, Ambassador, NextDayPickupConfig } from './types';
+import { computeOrderStockUpdate, resolveCartItemBlanketSize, DEFAULT_NEXT_DAY_PICKUP_CONFIG } from './constants';
 
 const groupOrderItemsByProductId = (items: any[] = []) => {
   const map = new Map<string, { id: string; babyQty: number; adultQty: number; unknownQty: number; sampleItem: any }>();
@@ -842,6 +842,51 @@ export const uploadImage = async (file: File): Promise<string> => {
 
 export const updateSiteConfigInDb = async (config: SiteConfig) => {
   console.log("Saving config to DB:", config);
+};
+
+export const subscribeToNextDayPickupConfig = (callback: (config: NextDayPickupConfig) => void) => {
+  if (!db) {
+    callback(DEFAULT_NEXT_DAY_PICKUP_CONFIG);
+    return () => {};
+  }
+  try {
+    const docRef = doc(db, 'settings', 'next_day_pickup');
+    return onSnapshot(
+      docRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Partial<NextDayPickupConfig>;
+          callback({
+            ...DEFAULT_NEXT_DAY_PICKUP_CONFIG,
+            ...data,
+          });
+        } else {
+          callback(DEFAULT_NEXT_DAY_PICKUP_CONFIG);
+        }
+      },
+      (error) => {
+        console.warn('Error subscribing to next_day_pickup config:', error);
+        callback(DEFAULT_NEXT_DAY_PICKUP_CONFIG);
+      }
+    );
+  } catch (e) {
+    console.warn('Failed to subscribe to next_day_pickup config:', e);
+    callback(DEFAULT_NEXT_DAY_PICKUP_CONFIG);
+    return () => {};
+  }
+};
+
+export const updateNextDayPickupConfigInDb = async (config: NextDayPickupConfig) => {
+  if (!db) throw new Error('Database not connected.');
+  const docRef = doc(db, 'settings', 'next_day_pickup');
+  await setDoc(
+    docRef,
+    {
+      ...config,
+      updatedAt: new Date().toISOString(),
+    },
+    { merge: true }
+  );
 };
 
 // Ambassadors

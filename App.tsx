@@ -18,13 +18,13 @@ import { IntroOverlay } from './components/IntroOverlay';
 import { OurStory } from './components/OurStory';
 import { RefundPolicy, ShippingPolicy, PrivacyPolicy, TermsPolicy, BusinessInfoPolicy } from './components/Policies';
 import { LinkRedirector } from './components/LinkRedirector';
-import { getProductSlug, sortCollectionProducts, usesSeparateBlanketStock, getBlanketVariantStock, resolveCartItemBlanketSize } from './constants';
+import { getProductSlug, sortCollectionProducts, usesSeparateBlanketStock, getBlanketVariantStock, resolveCartItemBlanketSize, DEFAULT_NEXT_DAY_PICKUP_CONFIG } from './constants';
 import { AmbassadorLogin } from './components/AmbassadorLogin';
 import { AmbassadorDashboard } from './components/AmbassadorDashboard';
 import { CakenicLandingPage } from './components/CakenicLandingPage';
-import { Product, SiteConfig, CartItem, Order, Ambassador } from './types';
+import { Product, SiteConfig, CartItem, Order, Ambassador, NextDayPickupConfig } from './types';
 import { Star, Cloud, AlertCircle, ArrowRight, ChevronLeft, ChevronRight, Sparkles, Clock } from 'lucide-react';
-import { subscribeToProducts, subscribeToOrders } from './firebase';
+import { subscribeToProducts, subscribeToOrders, subscribeToNextDayPickupConfig } from './firebase';
 import { initializeAnalytics, trackAddToCart } from './analytics';
 import { PRODUCTS } from './constants';
 
@@ -660,6 +660,9 @@ const App: React.FC = () => {
     }
   });
 
+  // Next-Day Self Pickup config
+  const [pickupConfig, setPickupConfig] = useState<NextDayPickupConfig>(DEFAULT_NEXT_DAY_PICKUP_CONFIG);
+
   // Cart State
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -713,9 +716,13 @@ const App: React.FC = () => {
         } catch (e) {}
       }
     });
+    const unsubscribePickupConfig = subscribeToNextDayPickupConfig((cfg) => {
+      setPickupConfig(cfg);
+    });
     return () => {
       unsubscribeProducts();
       unsubscribeOrders();
+      unsubscribePickupConfig();
     };
   }, []);
 
@@ -1024,6 +1031,9 @@ const App: React.FC = () => {
         <Route path="/checkout" element={
           <CheckoutView 
             cart={cart}
+            products={products}
+            onAddToCart={handleAddToCart}
+            pickupConfig={pickupConfig}
             onOrderSuccess={handleOrderComplete}
           />
         } />
@@ -1108,6 +1118,7 @@ const App: React.FC = () => {
               }}
               installPrompt={deferredPrompt}
               adminEmail={adminEmail}
+              pickupConfig={pickupConfig}
             />
           ) : (
             <AdminLogin onLogin={(email) => {

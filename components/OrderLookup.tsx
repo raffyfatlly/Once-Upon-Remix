@@ -2,11 +2,11 @@
 import React, { useState } from 'react';
 import { getCustomerOrders, getOrderById } from '../firebase';
 import { Order } from '../types';
-import { Search, Loader2, Package, Calendar, AlertCircle, ArrowRight, Truck, CheckCircle, CreditCard, MessageCircle, ExternalLink, Box } from 'lucide-react';
+import { Search, Loader2, Package, Calendar, AlertCircle, ArrowRight, Truck, CheckCircle, CreditCard, MessageCircle, ExternalLink, Box, MapPin, Clock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { getProductSlug } from '../constants';
+import { getProductSlug, isNextDayPickupOrder, DEFAULT_NEXT_DAY_PICKUP_CONFIG } from '../constants';
 
-const OrderStatusStepper = ({ status }: { status: string }) => {
+const OrderStatusStepper = ({ status, isPickup = false }: { status: string; isPickup?: boolean }) => {
   if (status === 'cancelled' || status === 'failed') {
     return (
       <div className="bg-red-50 border border-red-100 rounded-[2px] p-4 flex items-center gap-3 text-red-600 mb-6 mx-6">
@@ -22,8 +22,8 @@ const OrderStatusStepper = ({ status }: { status: string }) => {
   const steps = [
     { id: 'paid', label: 'Order Paid', icon: CreditCard },
     { id: 'packed', label: 'Packed', icon: Package },
-    { id: 'shipped', label: 'Shipped', icon: Truck },
-    { id: 'delivered', label: 'Delivered', icon: CheckCircle },
+    { id: 'shipped', label: isPickup ? 'Ready for Pickup' : 'Shipped', icon: isPickup ? MapPin : Truck },
+    { id: 'delivered', label: isPickup ? 'Collected' : 'Delivered', icon: CheckCircle },
   ];
 
   let activeIndex = -1;
@@ -72,9 +72,9 @@ const OrderStatusStepper = ({ status }: { status: string }) => {
        {/* Helper Text */}
        <div className="text-center mt-6">
           {status === 'pending' && <p className="text-xs text-gray-500 font-serif italic">Payment processing...</p>}
-          {status === 'paid' && <p className="text-xs text-gray-500 font-serif italic">We are preparing your package.</p>}
-          {status === 'packed' && <p className="text-xs text-gray-500 font-serif italic">Your order has been packed and is ready for courier pickup.</p>}
-          {status === 'shipped' && <p className="text-xs text-gray-500 font-serif italic">Your order is on its way to you.</p>}
+          {status === 'paid' && <p className="text-xs text-gray-500 font-serif italic">{isPickup ? 'We are preparing your self-pickup order.' : 'We are preparing your package.'}</p>}
+          {status === 'packed' && <p className="text-xs text-gray-500 font-serif italic">{isPickup ? 'Your order is packed and ready for collection at Taman Melati.' : 'Your order has been packed and is ready for courier pickup.'}</p>}
+          {status === 'shipped' && <p className="text-xs text-gray-500 font-serif italic">{isPickup ? 'Ready for collection at Taman Melati (12 PM - 8 PM).' : 'Your order is on its way to you.'}</p>}
           {status === 'delivered' && <p className="text-xs text-gray-500 font-serif italic">We hope you love your new treasures.</p>}
        </div>
     </div>
@@ -312,7 +312,7 @@ export const OrderLookup: React.FC = () => {
                     </div>
 
                     {/* Progress Stepper */}
-                    <OrderStatusStepper status={order.status} />
+                    <OrderStatusStepper status={order.status} isPickup={isNextDayPickupOrder(order)} />
 
                     {/* Content Body */}
                     <div className="px-6 md:px-8 pb-8">
@@ -347,19 +347,36 @@ export const OrderLookup: React.FC = () => {
                               )}
                            </div>
 
-                           {/* Delivery & Tracking Column */}
+                           {/* Delivery / Self Pickup Column */}
                            <div className="bg-brand-grey/5 p-6 rounded-[2px] border border-brand-latte/10 flex flex-col justify-between">
                               <div className="mb-6">
-                                <h4 className="font-sans text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-3 flex items-center gap-2">
-                                   <Truck size={12} /> Shipping To
-                                </h4>
-                                <p className="font-bold text-sm text-gray-900 mb-1">{order.customerName}</p>
-                                <p className="text-xs text-gray-600 leading-relaxed mb-1">{order.shippingAddress}</p>
-                                <p className="text-xs text-gray-400">{order.customerPhone}</p>
+                                {isNextDayPickupOrder(order) ? (
+                                  <>
+                                    <h4 className="font-sans text-[10px] font-bold uppercase tracking-widest text-emerald-700 mb-3 flex items-center gap-2">
+                                      <MapPin size={12} /> Next-Day Self Pickup
+                                    </h4>
+                                    <p className="font-bold text-sm text-gray-900 mb-1">{order.customerName}</p>
+                                    <p className="text-xs text-gray-700 leading-relaxed mb-2">{order.pickupLocation || DEFAULT_NEXT_DAY_PICKUP_CONFIG.address}</p>
+                                    <div className="bg-emerald-50/80 border border-emerald-200 rounded p-2.5 text-[11px] text-emerald-900 space-y-1 mb-2">
+                                      <div><strong>Ready Date:</strong> {order.pickupDate || 'Next Day'}</div>
+                                      <div className="flex items-center gap-1"><Clock size={11} /> <strong>Hours:</strong> {order.pickupHours || DEFAULT_NEXT_DAY_PICKUP_CONFIG.hours}</div>
+                                    </div>
+                                    <p className="text-xs text-gray-400">{order.customerPhone}</p>
+                                  </>
+                                ) : (
+                                  <>
+                                    <h4 className="font-sans text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-3 flex items-center gap-2">
+                                      <Truck size={12} /> Shipping To
+                                    </h4>
+                                    <p className="font-bold text-sm text-gray-900 mb-1">{order.customerName}</p>
+                                    <p className="text-xs text-gray-600 leading-relaxed mb-1">{order.shippingAddress}</p>
+                                    <p className="text-xs text-gray-400">{order.customerPhone}</p>
+                                  </>
+                                )}
                               </div>
 
-                               {/* Tracking Actions - SHIPPED or HAS TRACKING */}
-                               {(order.status === 'shipped' || order.trackingNumber) && (
+                               {/* Tracking Actions - SHIPPED or HAS TRACKING (Courier orders only) */}
+                               {!isNextDayPickupOrder(order) && (order.status === 'shipped' || order.trackingNumber) && (
                                  <div className="border-t border-brand-latte/10 pt-4">
                                     <h4 className="font-sans text-[10px] font-bold uppercase tracking-widest text-brand-gold mb-3 flex items-center justify-between">
                                        <span>J&T Express Tracking</span>

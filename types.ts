@@ -44,6 +44,14 @@ export interface SiteConfig {
   heroImage: string;
 }
 
+export interface NextDayPickupConfig {
+  enabled: boolean;
+  startDate: string; // YYYY-MM-DD (Malaysia MYT)
+  endDate: string;   // YYYY-MM-DD (Malaysia MYT)
+  address: string;
+  hours: string;
+}
+
 export interface Order {
   id: string;
   customerName: string;
@@ -54,6 +62,10 @@ export interface Order {
   status: 'pending' | 'pending_transfer' | 'pending_whatsapp' | 'paid' | 'packed' | 'shipped' | 'delivered' | 'failed' | 'cancelled';
   date: string;
   shippingAddress: string;
+  deliveryMethod?: 'shipping' | 'pickup';
+  pickupLocation?: string;
+  pickupHours?: string;
+  pickupDate?: string;
   isGift?: boolean;
   giftTo?: string;
   giftFrom?: string;

@@ -1,20 +1,36 @@
 
 import React, { useState, useEffect } from 'react';
-import { Product, CartItem } from '../types';
-import { Lock, CheckCircle, ArrowLeft, Loader2, CreditCard, AlertTriangle, Tag, X, Gift, PenTool, Sparkles, ChevronRight, Mail, Phone, MapPin, Clock, Plus } from 'lucide-react';
+import { Product, CartItem, NextDayPickupConfig } from '../types';
+import { Lock, CheckCircle, ArrowLeft, Loader2, CreditCard, AlertTriangle, Tag, X, Gift, PenTool, Sparkles, ChevronRight, Mail, Phone, MapPin, Clock, Plus, Truck } from 'lucide-react';
 import { createOrderInDb } from '../firebase';
 import { useNavigate } from 'react-router-dom';
 import { trackBeginCheckout, getAttribution } from '../analytics';
-import { isEastMalaysiaAddress } from '../constants';
+import {
+  DEFAULT_NEXT_DAY_PICKUP_CONFIG,
+  isEastMalaysiaAddress,
+  isNextDayPickupWindowActive,
+  evaluateNextDayPickupEligibility,
+  isFourthEditionBoxProduct,
+  getMalaysiaNextDayLabel,
+} from '../constants';
 
 interface CheckoutViewProps {
   cart: CartItem[];
+  products?: Product[];
+  onAddToCart?: (product: Product, quantity?: number) => void;
+  pickupConfig?: NextDayPickupConfig;
   onOrderSuccess: () => void;
 }
 
 const API_URL = '/api/chip/purchases/';
 
-export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess }) => {
+export const CheckoutView: React.FC<CheckoutViewProps> = ({
+  cart,
+  products,
+  onAddToCart,
+  pickupConfig,
+  onOrderSuccess,
+}) => {
   const navigate = useNavigate();
   
   // --- STATE ---
@@ -61,6 +77,17 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
   }, 0);
 
   const hasAdultBlanket = cart.some(item => !isAddonProduct(item) && item.sizeOption === 'adult' && !((item.collection || '').toLowerCase().includes('luggage')));
+
+  const activePickupConfig = pickupConfig || DEFAULT_NEXT_DAY_PICKUP_CONFIG;
+  const isPickupWindowOpen = isNextDayPickupWindowActive(activePickupConfig);
+  const pickupEligibility = evaluateNextDayPickupEligibility(cart, products);
+  const bearBoxProduct =
+    products?.find(p => isFourthEditionBoxProduct(p) && p.isLive !== false && (p.stock ?? 0) > 0) ||
+    products?.find(p => isFourthEditionBoxProduct(p) && p.isLive !== false);
+
+  // Delivery Method ('shipping' | 'pickup')
+  const [deliveryMethod, setDeliveryMethod] = useState<'shipping' | 'pickup'>('shipping');
+  const isPickupSelected = deliveryMethod === 'pickup' && isPickupWindowOpen && pickupEligibility.canSelectPickup;
 
   // Form Data
   const [email, setEmail] = useState('');
@@ -120,9 +147,17 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
     }
   }, [address, postcode, city]);
 
+  // Automatically fall back to shipping if pickup is no longer eligible/active
+  useEffect(() => {
+    if (deliveryMethod === 'pickup' && (!isPickupWindowOpen || !pickupEligibility.canSelectPickup)) {
+      setDeliveryMethod('shipping');
+    }
+  }, [deliveryMethod, isPickupWindowOpen, pickupEligibility.canSelectPickup]);
+
   // --- LOGIC ---
 
   const calculateShipping = () => {
+    if (isPickupSelected) return 0;
     if (isTestDiscount) return 0;
     if (isFreeShipping) return 0;
     
@@ -199,7 +234,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
     if (step === 1) {
       if (email && phone) setStep(2);
     } else if (step === 2) {
-      if (firstName && lastName && address && postcode && city) setStep(3);
+      if (isPickupSelected) {
+        if (firstName.trim() && lastName.trim()) setStep(3);
+      } else {
+        if (firstName.trim() && lastName.trim() && address.trim() && postcode.trim() && city.trim()) setStep(3);
+      }
     } else if (step === 3) {
       if (!agreeToPolicies) {
         setError("Please read and agree to our Refund & Return, Shipping, and Terms of Service policies to place your order.");
@@ -221,10 +260,25 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
       return;
     }
 
+    const currentWindowOpen = isNextDayPickupWindowActive(activePickupConfig);
+    const currentEligibility = evaluateNextDayPickupEligibility(cart, products);
+    const verifiedPickup = deliveryMethod === 'pickup' && currentWindowOpen && currentEligibility.canSelectPickup;
+
+    if (deliveryMethod === 'pickup' && !verifiedPickup) {
+      setDeliveryMethod('shipping');
+      setError("Next-Day Self Pickup is not available for these items or the pickup window has ended. Please enter a shipping address.");
+      setStep(2);
+      return;
+    }
+
     setIsProcessing(true);
     setError('');
 
     const { brandId, apiKey } = getPaymentConfig();
+    const expectedPickupDate = getMalaysiaNextDayLabel();
+    const orderShippingAddress = verifiedPickup
+      ? `[NEXT-DAY PICKUP] ${activePickupConfig.address} (${activePickupConfig.hours})`
+      : `${address}, ${postcode} ${city}, ${region === 'sg' ? 'Singapore' : region === 'east' ? 'East Malaysia' : 'West Malaysia'}`;
     
     try {
       // 1. Create Order in Database
@@ -239,7 +293,13 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
         total: total,
         status: 'pending',
         date: new Date().toISOString(),
-        shippingAddress: `${address}, ${postcode} ${city}, ${region === 'sg' ? 'Singapore' : region === 'east' ? 'East Malaysia' : 'West Malaysia'}`,
+        shippingAddress: orderShippingAddress,
+        deliveryMethod: verifiedPickup ? 'pickup' : 'shipping',
+        ...(verifiedPickup ? {
+          pickupLocation: activePickupConfig.address,
+          pickupHours: activePickupConfig.hours,
+          pickupDate: expectedPickupDate,
+        } : {}),
         isGift: isGift,
         // Fix: Firestore crashes if fields are undefined. We default to empty strings.
         giftTo: isGift ? (giftTo || '') : '',
@@ -270,7 +330,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
             price: Math.round(item.price * 100)
           })),
           {
-            name: isFreeShipping ? "Shipping Fee (Waived)" : "Shipping Fee",
+            name: verifiedPickup ? "Next-Day Self Pickup" : (isFreeShipping ? "Shipping Fee (Waived)" : "Shipping Fee"),
             quantity: 1,
             price: Math.round(shippingCost * 100)
           }
@@ -341,8 +401,23 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
       return;
     }
 
+    const currentWindowOpen = isNextDayPickupWindowActive(activePickupConfig);
+    const currentEligibility = evaluateNextDayPickupEligibility(cart, products);
+    const verifiedPickup = deliveryMethod === 'pickup' && currentWindowOpen && currentEligibility.canSelectPickup;
+
+    if (deliveryMethod === 'pickup' && !verifiedPickup) {
+      setDeliveryMethod('shipping');
+      setError("Next-Day Self Pickup is not available for these items or the pickup window has ended. Please enter a shipping address.");
+      setStep(2);
+      return;
+    }
+
     setIsProcessing(true);
     setError('');
+    const expectedPickupDate = getMalaysiaNextDayLabel();
+    const orderShippingAddress = verifiedPickup
+      ? `[NEXT-DAY PICKUP] ${activePickupConfig.address} (${activePickupConfig.hours})`
+      : `${address}, ${postcode} ${city}, ${region === 'sg' ? 'Singapore' : region === 'east' ? 'East Malaysia' : 'West Malaysia'}`;
 
     try {
       const attribution = getAttribution();
@@ -354,7 +429,13 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
         total: total,
         status: 'pending_transfer',
         date: new Date().toISOString(),
-        shippingAddress: `${address}, ${postcode} ${city}, ${region === 'sg' ? 'Singapore' : region === 'east' ? 'East Malaysia' : 'West Malaysia'}`,
+        shippingAddress: orderShippingAddress,
+        deliveryMethod: verifiedPickup ? 'pickup' : 'shipping',
+        ...(verifiedPickup ? {
+          pickupLocation: activePickupConfig.address,
+          pickupHours: activePickupConfig.hours,
+          pickupDate: expectedPickupDate,
+        } : {}),
         isGift: isGift,
         giftTo: isGift ? (giftTo || '') : '',
         giftFrom: isGift ? (giftFrom || '') : '',
@@ -385,7 +466,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
       <div className={`h-[1px] w-8 ${step >= 2 ? 'bg-gray-900' : 'bg-gray-200'}`}></div>
       <div className={`flex items-center gap-2 ${step >= 2 ? 'text-gray-900' : 'text-gray-300'}`}>
         <div className={`w-6 h-6 rounded-full flex items-center justify-center font-serif text-xs border ${step >= 2 ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300'}`}>2</div>
-        <span className="text-[10px] font-bold uppercase tracking-widest hidden md:inline">Shipping</span>
+        <span className="text-[10px] font-bold uppercase tracking-widest hidden md:inline">{isPickupSelected ? 'Pickup' : 'Shipping'}</span>
       </div>
       <div className={`h-[1px] w-8 ${step >= 3 ? 'bg-gray-900' : 'bg-gray-200'}`}></div>
       <div className={`flex items-center gap-2 ${step >= 3 ? 'text-gray-900' : 'text-gray-300'}`}>
@@ -458,13 +539,112 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
               </div>
             )}
 
-            {/* --- STEP 2: SHIPPING --- */}
+            {/* --- STEP 2: SHIPPING / SELF PICKUP --- */}
             {step === 2 && (
               <div className="animate-fade-in space-y-8">
                  <div>
-                   <h1 className="font-serif text-3xl text-gray-900 mb-2">Shipping Address</h1>
-                   <p className="font-script text-xl text-brand-gold">Where is this package traveling to?</p>
+                   <h1 className="font-serif text-3xl text-gray-900 mb-2">
+                     {isPickupWindowOpen ? 'Delivery & Collection' : 'Shipping Address'}
+                   </h1>
+                   <p className="font-script text-xl text-brand-gold">
+                     {isPickupSelected ? 'Self-collect your order at Taman Melati.' : 'Where is this package traveling to?'}
+                   </p>
                  </div>
+
+                 {isPickupWindowOpen && (
+                   <div className="space-y-3">
+                     <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400">
+                       Select Delivery Method
+                     </label>
+                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                       <button
+                         type="button"
+                         onClick={() => setDeliveryMethod('shipping')}
+                         className={`text-left p-4 rounded-xl border transition-all flex items-start gap-3 ${
+                           !isPickupSelected
+                             ? 'border-brand-flamingo bg-brand-pink/[0.04] ring-1 ring-brand-flamingo/30'
+                             : 'border-brand-latte/30 bg-white hover:border-brand-latte'
+                         }`}
+                       >
+                         <Truck size={18} className={!isPickupSelected ? 'text-brand-flamingo mt-0.5 flex-shrink-0' : 'text-gray-400 mt-0.5 flex-shrink-0'} />
+                         <div>
+                           <div className="font-serif text-sm font-bold text-gray-900">Standard Delivery</div>
+                           <div className="text-[11px] text-gray-500 mt-0.5">Courier shipping to Malaysia & Singapore</div>
+                         </div>
+                       </button>
+
+                       <button
+                         type="button"
+                         onClick={() => {
+                           if (pickupEligibility.canSelectPickup) {
+                             setDeliveryMethod('pickup');
+                           }
+                         }}
+                         disabled={!pickupEligibility.canSelectPickup}
+                         className={`text-left p-4 rounded-xl border transition-all flex items-start gap-3 ${
+                           isPickupSelected
+                             ? 'border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-400/50'
+                             : pickupEligibility.canSelectPickup
+                               ? 'border-brand-latte/30 bg-white hover:border-emerald-400'
+                               : 'border-gray-200 bg-gray-50/70 opacity-75 cursor-not-allowed'
+                         }`}
+                       >
+                         <MapPin size={18} className={isPickupSelected ? 'text-emerald-600 mt-0.5 flex-shrink-0' : 'text-gray-400 mt-0.5 flex-shrink-0'} />
+                         <div className="flex-1 min-w-0">
+                           <div className="flex items-center justify-between gap-2">
+                             <span className="font-serif text-sm font-bold text-gray-900">Next-Day Self Pickup</span>
+                             <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                               RM 0
+                             </span>
+                           </div>
+                           <div className="text-[11px] text-gray-500 mt-0.5">
+                             Collect at Taman Melati ({activePickupConfig.hours})
+                           </div>
+                         </div>
+                       </button>
+                     </div>
+
+                     {/* Pickup Requirements / Quick Bear Box Add-On Helper */}
+                     {pickupEligibility.needsBearBox && (
+                       <div className="p-4 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs space-y-2.5 animate-fade-in">
+                         <div className="flex items-start gap-2.5">
+                           <Gift size={16} className="text-amber-600 flex-shrink-0 mt-0.5" />
+                           <div className="leading-relaxed">
+                             <strong className="block text-[11px] uppercase tracking-wider font-bold text-amber-900">
+                               Bear Box Required for Baby Blanket Pickup
+                             </strong>
+                             <span className="text-[11px] text-amber-900/90">
+                               Each order with a Baby Blanket requires a <strong>Once Upon 4th Edition Box</strong> (+RM 8) to enable Next-Day Self Pickup. (Swaddles already include it!)
+                             </span>
+                           </div>
+                         </div>
+                         {bearBoxProduct && (bearBoxProduct.stock ?? 0) > 0 && onAddToCart ? (
+                           <button
+                             type="button"
+                             onClick={() => {
+                               onAddToCart(bearBoxProduct, 1);
+                               setDeliveryMethod('pickup');
+                             }}
+                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-gray-900 text-white px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-widest hover:bg-brand-flamingo transition-colors shadow-sm"
+                           >
+                             <Plus size={12} /> Add Once Upon 4th Edition Box (+RM {bearBoxProduct.price}) & Select Pickup
+                           </button>
+                         ) : (
+                           <p className="text-[11px] font-semibold text-amber-800">
+                             Once Upon 4th Edition Box is currently unavailable. Please proceed with Standard Delivery.
+                           </p>
+                         )}
+                       </div>
+                     )}
+
+                     {!pickupEligibility.eligibleItemsOnly && pickupEligibility.ineligibleReason && (
+                       <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-[11px] text-gray-600 flex items-start gap-2">
+                         <Clock size={14} className="text-gray-400 flex-shrink-0 mt-0.5" />
+                         <span>{pickupEligibility.ineligibleReason}</span>
+                       </div>
+                     )}
+                   </div>
+                 )}
 
                  <div className="space-y-6">
                     <div className="grid grid-cols-2 gap-6">
@@ -484,71 +664,105 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
                       </div>
                     </div>
 
-                    <div className="relative">
-                      <input 
-                        type="text" placeholder="Street Address" required 
-                        value={address} onChange={e => setAddress(e.target.value)}
-                        className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 placeholder:text-gray-300 transition-colors pl-6" 
-                      />
-                      <MapPin size={16} className="absolute left-0 top-3.5 text-gray-300" />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-6">
-                       <input 
-                        type="text" placeholder="Postcode" required 
-                        value={postcode} onChange={e => setPostcode(e.target.value)}
-                        className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 placeholder:text-gray-300 transition-colors" 
-                       />
-                       <input 
-                        type="text" placeholder="City / State" required 
-                        value={city} onChange={e => setCity(e.target.value)}
-                        className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 placeholder:text-gray-300 transition-colors" 
-                       />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">Country</label>
-                        <div className="relative">
-                          <select 
-                            value={region === 'sg' ? 'sg' : 'my'}
-                            onChange={(e) => setCountry(e.target.value as 'my' | 'sg')}
-                            disabled={isEastDetected}
-                            className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 transition-colors appearance-none cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
-                          >
-                            <option value="my">Malaysia</option>
-                            <option value="sg">Singapore</option>
-                          </select>
-                          <div className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none opacity-50">
-                            <svg width="10" height="6" viewBox="0 0 10 6" fill="currentColor"><path d="M5 6L0 0H10L5 6Z" /></svg>
+                    {isPickupSelected ? (
+                      <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-5 space-y-3 animate-fade-in">
+                        <div className="flex items-center justify-between gap-2 border-b border-emerald-200/70 pb-3">
+                          <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-800 flex items-center gap-1.5">
+                            <MapPin size={13} className="text-emerald-600" /> Self-Pickup Details
+                          </span>
+                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                            Shipping Fee: RM 0
+                          </span>
+                        </div>
+                        <div className="space-y-2 text-xs text-gray-700">
+                          <div>
+                            <span className="text-[10px] uppercase tracking-wider font-bold text-gray-400 block">Pickup Location</span>
+                            <p className="font-semibold text-gray-900 mt-0.5">{activePickupConfig.address}</p>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            <div>
+                              <span className="text-[10px] uppercase tracking-wider font-bold text-gray-400 block">Ready Date</span>
+                              <p className="font-semibold text-emerald-800 mt-0.5">Next Day • {getMalaysiaNextDayLabel()}</p>
+                            </div>
+                            <div>
+                              <span className="text-[10px] uppercase tracking-wider font-bold text-gray-400 block">Pickup Hours</span>
+                              <p className="font-semibold text-gray-900 mt-0.5">{activePickupConfig.hours}</p>
+                            </div>
                           </div>
                         </div>
+                        <p className="text-[11px] text-emerald-800/90 pt-1 italic">
+                          No courier address needed. Please bring your Order Number when collecting at our Taman Melati point.
+                        </p>
                       </div>
-
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">Shipping Region (Auto-Detected)</label>
-                        <div className="py-3 border-b border-brand-latte/25 flex items-center justify-between gap-2 text-gray-700 bg-brand-grey/5 px-2 rounded-t-[2px] select-none">
-                          <span className="font-sans text-sm font-medium">
-                            {region === 'sg'
-                              ? 'Singapore'
-                              : region === 'east'
-                                ? 'East Malaysia (Sabah & Sarawak)'
-                                : 'West Malaysia (Peninsular)'}
-                          </span>
-                          <Lock size={13} className="text-brand-gold flex-shrink-0" />
+                    ) : (
+                      <>
+                        <div className="relative">
+                          <input 
+                            type="text" placeholder="Street Address" required 
+                            value={address} onChange={e => setAddress(e.target.value)}
+                            className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 placeholder:text-gray-300 transition-colors pl-6" 
+                          />
+                          <MapPin size={16} className="absolute left-0 top-3.5 text-gray-300" />
                         </div>
-                      </div>
-                    </div>
 
-                    {region === 'east' && (
-                      <p className="text-[10px] text-brand-gold italic -mt-3 animate-fade-in">
-                        East Malaysia (Sabah & Sarawak) shipping rate is automatically applied based on your address.
-                      </p>
-                    )}
-                    {region === 'sg' && (
-                      <p className="text-[10px] text-gray-500 italic -mt-3 animate-fade-in">
-                        Just a heads up: any customs duties or local taxes (like GST) upon delivery are taken care of by the buyer.
-                      </p>
+                        <div className="grid grid-cols-2 gap-6">
+                           <input 
+                            type="text" placeholder="Postcode" required 
+                            value={postcode} onChange={e => setPostcode(e.target.value)}
+                            className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 placeholder:text-gray-300 transition-colors" 
+                           />
+                           <input 
+                            type="text" placeholder="City / State" required 
+                            value={city} onChange={e => setCity(e.target.value)}
+                            className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 placeholder:text-gray-300 transition-colors" 
+                           />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">Country</label>
+                            <div className="relative">
+                              <select 
+                                value={region === 'sg' ? 'sg' : 'my'}
+                                onChange={(e) => setCountry(e.target.value as 'my' | 'sg')}
+                                disabled={isEastDetected}
+                                className="w-full py-3 bg-transparent border-b border-brand-latte/40 focus:border-brand-flamingo outline-none font-sans text-gray-800 transition-colors appearance-none cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
+                              >
+                                <option value="my">Malaysia</option>
+                                <option value="sg">Singapore</option>
+                              </select>
+                              <div className="absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none opacity-50">
+                                <svg width="10" height="6" viewBox="0 0 10 6" fill="currentColor"><path d="M5 6L0 0H10L5 6Z" /></svg>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-2">Shipping Region (Auto-Detected)</label>
+                            <div className="py-3 border-b border-brand-latte/25 flex items-center justify-between gap-2 text-gray-700 bg-brand-grey/5 px-2 rounded-t-[2px] select-none">
+                              <span className="font-sans text-sm font-medium">
+                                {region === 'sg'
+                                  ? 'Singapore'
+                                  : region === 'east'
+                                    ? 'East Malaysia (Sabah & Sarawak)'
+                                    : 'West Malaysia (Peninsular)'}
+                              </span>
+                              <Lock size={13} className="text-brand-gold flex-shrink-0" />
+                            </div>
+                          </div>
+                        </div>
+
+                        {region === 'east' && (
+                          <p className="text-[10px] text-brand-gold italic -mt-3 animate-fade-in">
+                            East Malaysia (Sabah & Sarawak) shipping rate is automatically applied based on your address.
+                          </p>
+                        )}
+                        {region === 'sg' && (
+                          <p className="text-[10px] text-gray-500 italic -mt-3 animate-fade-in">
+                            Just a heads up: any customs duties or local taxes (like GST) upon delivery are taken care of by the buyer.
+                          </p>
+                        )}
+                      </>
                     )}
                  </div>
               </div>
@@ -780,7 +994,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
                             <Gift size={12} />
                         </div>
                         <div>
-                            <p className="font-serif text-sm text-gray-900">Once Upon 3rd Edition Box</p>
+                            <p className="font-serif text-sm text-gray-900">Once Upon 4th Edition Box</p>
                             <p className="text-[10px] text-brand-gold italic">Free with Swaddles</p>
                         </div>
                     </div>
@@ -840,9 +1054,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({ cart, onOrderSuccess
                 <span>RM {subtotal}</span>
              </div>
              <div className="flex justify-between text-sm font-sans text-gray-600 items-center">
-                <span>Shipping</span>
+                <span>{isPickupSelected ? 'Self Pickup' : 'Shipping'}</span>
                 {step < 2 ? (
                   <span className="text-xs italic text-gray-400">Calculated next step</span>
+                ) : isPickupSelected ? (
+                  <span className="text-emerald-700 font-bold text-xs uppercase tracking-wider flex items-center gap-1"><MapPin size={10} /> RM 0 (Next-Day Pickup)</span>
                 ) : (isFreeShipping || isTestDiscount) ? (
                   <span className="text-brand-green font-bold text-xs uppercase tracking-wider flex items-center gap-1"><Tag size={10} /> Free</span>
                 ) : (

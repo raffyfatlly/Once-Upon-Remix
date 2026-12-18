@@ -4,6 +4,7 @@ import { Order, Product, CartItem } from '../../types';
 import { Search, User, Users, Package, Calendar, Loader2, Check, Filter, ClipboardCopy, Clock, Mail, MapPin, ChevronDown, ChevronUp, Gift, Phone, Trash2, Printer, Receipt, CheckSquare, Square, TrendingUp, BarChart3, Hash, CreditCard, Tag, AlertTriangle, RefreshCw, ChevronLeft, ChevronRight, Globe, Store, Edit, Plus, Minus, X, Save, ArrowUpDown } from 'lucide-react';
 import { updateOrderAndRestock, deleteOrderFromDb, autoReleaseStaleOrders, updateOrderNotesInDb, updateOrderInDb } from '../../firebase';
 import { generateReceiptHtml, generateReceiptText } from './POSSystem';
+import { isNextDayPickupOrder } from '../../constants';
 
 const getShippedDateString = (order: Order) => {
   if (!order.statusHistory) return null;
@@ -910,10 +911,11 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
         </div>
         
         <div class="address-section">
-          <div class="address-title">Ship To</div>
+          <div class="address-title">${isNextDayPickupOrder(order) ? 'Next-Day Self Pickup' : 'Ship To'}</div>
           <div class="address-content">
             <strong>${order.customerName}</strong><br>
-            ${order.shippingAddress}<br>
+            ${order.pickupLocation || order.shippingAddress}<br>
+            ${isNextDayPickupOrder(order) ? `Pickup Schedule: ${order.pickupDate || 'Next Day'} (${order.pickupHours || '12 PM - 8 PM'})<br>` : ''}
             Phone: ${order.customerPhone}<br>
             Email: ${order.customerEmail}
           </div>
@@ -2091,6 +2093,11 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
                                       <span>🇸🇬</span> SG Order
                                     </div>
                                   )}
+                                  {isNextDayPickupOrder(order) && (
+                                    <div className="bg-emerald-50 text-emerald-800 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded w-fit tracking-widest border border-emerald-200 flex items-center gap-1">
+                                      <MapPin size={9} /> Next-Day Pickup
+                                    </div>
+                                  )}
                                 </div>
                                 {shippedDateStr && (
                                   <div className="mt-1.5 pt-1.5 border-t border-dashed border-brand-latte/20">
@@ -2352,10 +2359,15 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
 
                                 {/* Right: Details */}
                                 <div className="w-full md:w-1/3 space-y-6">
-                                    {/* Shipping */}
+                                    {/* Shipping / Self Pickup */}
                                     <div>
-                                    <h4 className="font-serif text-sm font-bold uppercase tracking-widest text-gray-900 mb-2 flex items-center justify-between">
-                                        <span className="flex items-center gap-2"><MapPin size={14} /> Shipping Details</span>
+                                    <h4 className="font-serif text-sm font-bold uppercase tracking-widest text-gray-900 mb-2 flex items-center justify-between gap-2">
+                                        <span className="flex items-center gap-2"><MapPin size={14} /> {isNextDayPickupOrder(order) ? 'Next-Day Self Pickup' : 'Shipping Details'}</span>
+                                        {isNextDayPickupOrder(order) && (
+                                          <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded">
+                                            Self Pickup • RM 0
+                                          </span>
+                                        )}
                                         {isSingaporeOrder(order) && (
                                           <span className="inline-flex items-center gap-1 bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded">
                                             <span>🇸🇬</span> Singapore Delivery
@@ -2364,7 +2376,13 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
                                     </h4>
                                     <div className="bg-white p-4 rounded-[2px] border border-brand-latte/20 text-sm text-gray-600 leading-relaxed">
                                         <p className="font-bold text-gray-900 mb-1">{order.customerName}</p>
-                                        <p>{order.shippingAddress}</p>
+                                        <p>{order.pickupLocation || order.shippingAddress}</p>
+                                        {isNextDayPickupOrder(order) && (
+                                          <div className="mt-2 p-2 rounded bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900 space-y-0.5">
+                                            <div><strong>Ready Date:</strong> {order.pickupDate || 'Next Day'}</div>
+                                            <div><strong>Pickup Hours:</strong> {order.pickupHours || '12 PM - 8 PM'}</div>
+                                          </div>
+                                        )}
                                         <div className="mt-3 pt-3 border-t border-brand-latte/10 flex flex-col gap-1 text-xs">
                                             <p className="flex items-center gap-2"><Mail size={12}/> {order.customerEmail}</p>
                                             <p className="flex items-center gap-2"><Phone size={12}/> {order.customerPhone}</p>

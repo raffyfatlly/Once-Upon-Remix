@@ -1,9 +1,10 @@
 
 import React, { useState } from 'react';
 import { Order } from '../../types';
-import { ClipboardCopy, Package, Search, CheckSquare, Square, Truck, Check, X, ArrowRight, AlertCircle, Loader2, Globe } from 'lucide-react';
+import { ClipboardCopy, Package, Search, CheckSquare, Square, Truck, Check, X, ArrowRight, AlertCircle, Loader2, Globe, MapPin } from 'lucide-react';
 import { updateOrderAndRestock, updateOrderInDb, getOrderById } from '../../firebase';
 import { isSingaporeOrder } from './SalesManager';
+import { isNextDayPickupOrder } from '../../constants';
 
 interface PackingManagerProps {
   orders: Order[];
@@ -82,8 +83,9 @@ export const PackingManager: React.FC<PackingManagerProps> = ({ orders }) => {
         ? itemsToPack.map(i => `${i.name} (x${i.quantity})`).join(', ')
         : 'None - All items collected in-store';
 
+      const isPickup = isNextDayPickupOrder(order);
       return `
-Order No: ${order.id}${isSG ? ' [🇸🇬 SINGAPORE]' : ''}
+Order No: ${order.id}${isSG ? ' [🇸🇬 SINGAPORE]' : ''}${isPickup ? ' [NEXT-DAY PICKUP]' : ''}
 Name: ${order.customerName}
 Phone: ${order.customerPhone}
 Address: ${order.shippingAddress}
@@ -431,17 +433,27 @@ Items: ${itemsList}
                                  <span className="text-[11px] leading-none">🇸🇬</span> SG
                                </span>
                              )}
+                             {isNextDayPickupOrder(order) && (
+                               <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded shadow-2xs" title="Next-Day Self Pickup">
+                                 <MapPin size={10} /> PICKUP
+                               </span>
+                             )}
                            </div>
                          </td>
                          <td className="p-4 align-top">
                            <div className="flex items-start gap-3">
-                               <div className="mt-0.5 text-gray-400"><Truck size={14} /></div>
+                               <div className="mt-0.5 text-gray-400">{isNextDayPickupOrder(order) ? <MapPin size={14} className="text-emerald-600" /> : <Truck size={14} />}</div>
                                <div>
                                    <div className="flex items-center gap-2 flex-wrap mb-1">
                                      <span className="text-sm font-bold text-gray-900">{order.customerName}</span>
                                      {isSingaporeOrder(order) && (
                                        <span className="bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded inline-flex items-center gap-1">
                                          <span>🇸🇬</span> Singapore Order
+                                       </span>
+                                     )}
+                                     {isNextDayPickupOrder(order) && (
+                                       <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded inline-flex items-center gap-1">
+                                         <MapPin size={9} /> Next-Day Pickup ({order.pickupHours || '12 PM - 8 PM'})
                                        </span>
                                      )}
                                    </div>

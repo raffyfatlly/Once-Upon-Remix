@@ -1,5 +1,5 @@
 
-import { Product } from './types';
+import { Product, CartItem, NextDayPickupConfig } from './types';
 
 export const PRODUCTS: Product[] = [
   {
@@ -356,5 +356,211 @@ export const computeOrderStockUpdate = (
 
   return { stock: newStock };
 };
+
+export const DEFAULT_NEXT_DAY_PICKUP_CONFIG: NextDayPickupConfig = {
+  enabled: true,
+  startDate: '2026-12-18',
+  endDate: '2026-12-28',
+  address: 'AG01, PV2 Platinum Hill, Jalan Taman Melati 1, Taman Melati, Kuala Lumpur, 53100',
+  hours: '12 PM - 8 PM',
+};
+
+export const getMalaysiaDateStr = (date: Date = new Date()): string => {
+  return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+};
+
+export const getMalaysiaNextDayLabel = (date: Date = new Date()): string => {
+  const tomorrow = new Date(date.getTime() + 24 * 60 * 60 * 1000);
+  return tomorrow.toLocaleDateString('en-MY', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+export const isNextDayPickupWindowActive = (
+  config?: NextDayPickupConfig | null,
+  now: Date = new Date()
+): boolean => {
+  if (!config || !config.enabled) return false;
+  const todayMYT = getMalaysiaDateStr(now);
+  if (config.startDate && todayMYT < config.startDate) return false;
+  if (config.endDate && todayMYT > config.endDate) return false;
+  return true;
+};
+
+export const isFourthEditionBoxProduct = (p?: Partial<Product | CartItem> | null): boolean => {
+  if (!p) return false;
+  if (p.id === 'Niqha3IVt9VjGwtwfT4A' || (p as CartItem).baseProductId === 'Niqha3IVt9VjGwtwfT4A') {
+    return true;
+  }
+  const name = (p.name || '').toLowerCase();
+  const isCardOrOil =
+    name.includes('mirror') ||
+    name.includes('gift card') ||
+    name.includes('perfume') ||
+    name.includes('oil');
+  if (isCardOrOil) return false;
+  return (
+    name.includes('4th edition') ||
+    name.includes('bear box') ||
+    (name.includes('edition') && name.includes('box')) ||
+    (name.includes('signature') && name.includes('box'))
+  );
+};
+
+export interface NextDayPickupEligibility {
+  eligibleItemsOnly: boolean;
+  canSelectPickup: boolean;
+  needsBearBox: boolean;
+  babyBlanketCount: number;
+  swaddleCount: number;
+  bearBoxCount: number;
+  hasIneligibleMainItem: boolean;
+  hasPreOrderItem: boolean;
+  ineligibleReason: string | null;
+}
+
+export const evaluateNextDayPickupEligibility = (
+  cart: CartItem[],
+  products?: Product[]
+): NextDayPickupEligibility => {
+  let babyBlanketCount = 0;
+  let swaddleCount = 0;
+  let bearBoxCount = 0;
+  let hasIneligibleMainItem = false;
+  let hasPreOrderItem = false;
+
+  const isAddonCartItem = (item: CartItem) => {
+    const name = (item.name || '').toLowerCase();
+    const col = (item.collection || '').toLowerCase();
+    const cat = (item.category || '').toLowerCase();
+    const isOil = /\bhair oil\b|\bbody oil\b|\bessential oil\b|\bperfume oil\b|\boil\b/.test(name);
+    return (
+      Boolean(item.isCheckoutAddon) ||
+      item.productType === 'addon' ||
+      col.includes('add-on') ||
+      col.includes('addon') ||
+      cat.includes('add-on') ||
+      cat.includes('addon') ||
+      name.includes('perfume') ||
+      isOil ||
+      name.includes('mirror') ||
+      name.includes('gift card') ||
+      name.includes('gift box') ||
+      name.includes('edition box')
+    );
+  };
+
+  for (const item of cart) {
+    if (!item) continue;
+    const qty = Number(item.quantity || 1);
+
+    if (isFourthEditionBoxProduct(item)) {
+      bearBoxCount += qty;
+    }
+
+    if (isAddonCartItem(item)) {
+      continue;
+    }
+
+    const col = (item.collection || '').toLowerCase();
+    const cat = (item.category || '').toLowerCase();
+    const pt = (item.productType || '').toLowerCase();
+    const name = (item.name || '').toLowerCase();
+
+    // Ticket or Luggage Cover -> ineligible
+    if (
+      item.isCakenicOnly ||
+      pt === 'ticket' ||
+      col.includes('cakenic') ||
+      cat.includes('ticket') ||
+      pt === 'luggage-cover' ||
+      col.includes('luggage') ||
+      cat.includes('luggage') ||
+      name.includes('luggage')
+    ) {
+      hasIneligibleMainItem = true;
+      continue;
+    }
+
+    const baseId = (item.baseProductId || item.id || '').replace(/-protected$/, '').replace(/-(baby|adult)$/i, '');
+    const liveProduct = products?.find(p => p.id === baseId || p.id === item.baseProductId || p.id === item.id);
+
+    if (isBlanketProductType(item)) {
+      const size = resolveCartItemBlanketSize(item) || 'baby';
+      if (size === 'adult') {
+        hasIneligibleMainItem = true;
+        continue;
+      }
+
+      const liveBabyStock = liveProduct ? getBlanketVariantStock(liveProduct, 'baby') : undefined;
+      const isItemPreOrder =
+        Boolean(item.isPreOrder) ||
+        (liveBabyStock !== undefined && liveBabyStock < qty);
+
+      if (isItemPreOrder) {
+        hasPreOrderItem = true;
+        continue;
+      }
+
+      babyBlanketCount += qty;
+    } else {
+      // Swaddle
+      const liveSwaddleStock = liveProduct ? Number(liveProduct.stock ?? 0) : undefined;
+      const isItemPreOrder =
+        Boolean(item.isPreOrder) ||
+        (liveSwaddleStock !== undefined && liveSwaddleStock < qty);
+
+      if (isItemPreOrder) {
+        hasPreOrderItem = true;
+        continue;
+      }
+
+      swaddleCount += qty;
+    }
+  }
+
+  const mainEligibleCount = babyBlanketCount + swaddleCount;
+  const eligibleItemsOnly = mainEligibleCount > 0 && !hasIneligibleMainItem && !hasPreOrderItem;
+  const needsBearBox = eligibleItemsOnly && babyBlanketCount > 0 && bearBoxCount < 1;
+  const canSelectPickup = eligibleItemsOnly && !needsBearBox;
+
+  let ineligibleReason: string | null = null;
+  if (mainEligibleCount === 0 && !hasIneligibleMainItem && !hasPreOrderItem) {
+    ineligibleReason = 'Add an in-stock Baby Blanket or Swaddle to use Next-Day Self Pickup.';
+  } else if (hasIneligibleMainItem && hasPreOrderItem) {
+    ineligibleReason = 'Next-Day Pickup is only available for in-stock Baby Blankets and Swaddles.';
+  } else if (hasIneligibleMainItem) {
+    ineligibleReason = 'Next-Day Pickup is only available for Baby Blankets and Swaddles (excludes Adult Blankets & Luggage Covers).';
+  } else if (hasPreOrderItem) {
+    ineligibleReason = 'Next-Day Pickup is only available for in-stock items (not valid for Pre-order items).';
+  }
+
+  return {
+    eligibleItemsOnly,
+    canSelectPickup,
+    needsBearBox,
+    babyBlanketCount,
+    swaddleCount,
+    bearBoxCount,
+    hasIneligibleMainItem,
+    hasPreOrderItem,
+    ineligibleReason,
+  };
+};
+
+export const isNextDayPickupOrder = (order?: {
+  deliveryMethod?: string;
+  shippingAddress?: string;
+} | null): boolean => {
+  if (!order) return false;
+  if (order.deliveryMethod === 'pickup') return true;
+  return Boolean(order.shippingAddress && order.shippingAddress.includes('[NEXT-DAY PICKUP]'));
+};
+
+
 
 

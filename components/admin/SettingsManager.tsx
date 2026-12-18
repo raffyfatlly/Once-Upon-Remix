@@ -1,16 +1,18 @@
 
-import React, { useState } from 'react';
-import { SiteConfig } from '../../types';
-import { Upload, Loader2, Database, AlertTriangle, Check, CreditCard, Copy, Globe } from 'lucide-react';
-import { resetOrderSystem, uploadImage } from '../../firebase';
+import React, { useState, useEffect } from 'react';
+import { SiteConfig, NextDayPickupConfig } from '../../types';
+import { Upload, Loader2, Database, AlertTriangle, Check, CreditCard, Copy, Globe, MapPin, Calendar, Clock } from 'lucide-react';
+import { resetOrderSystem, uploadImage, updateNextDayPickupConfigInDb } from '../../firebase';
+import { DEFAULT_NEXT_DAY_PICKUP_CONFIG, getMalaysiaDateStr, isNextDayPickupWindowActive } from '../../constants';
 
 interface SettingsManagerProps {
   siteConfig: SiteConfig;
   onUpdateSiteConfig: (config: SiteConfig) => void;
   installPrompt: any;
+  pickupConfig?: NextDayPickupConfig;
 }
 
-export const SettingsManager: React.FC<SettingsManagerProps> = ({ siteConfig, onUpdateSiteConfig, installPrompt }) => {
+export const SettingsManager: React.FC<SettingsManagerProps> = ({ siteConfig, onUpdateSiteConfig, installPrompt, pickupConfig }) => {
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<'none' | 'success' | 'fail'>('none');
   const [testMessage, setTestMessage] = useState('');
@@ -19,6 +21,42 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ siteConfig, on
   const [copiedProdWebhook, setCopiedProdWebhook] = useState(false);
   const [chipStatus, setChipStatus] = useState<any>(null);
   const [isCheckingChip, setIsCheckingChip] = useState(false);
+
+  const [pickupForm, setPickupForm] = useState<NextDayPickupConfig>(pickupConfig || DEFAULT_NEXT_DAY_PICKUP_CONFIG);
+  const [isSavingPickup, setIsSavingPickup] = useState(false);
+  const [pickupSavedMsg, setPickupSavedMsg] = useState<string | null>(null);
+  const [pickupErrorMsg, setPickupErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (pickupConfig) {
+      setPickupForm(pickupConfig);
+    }
+  }, [pickupConfig]);
+
+  const todayMYT = getMalaysiaDateStr();
+  const isPickupLiveNow = isNextDayPickupWindowActive(pickupForm);
+
+  const handleSavePickupConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingPickup(true);
+    setPickupSavedMsg(null);
+    setPickupErrorMsg(null);
+    try {
+      await updateNextDayPickupConfigInDb({
+        enabled: Boolean(pickupForm.enabled),
+        startDate: pickupForm.startDate || '',
+        endDate: pickupForm.endDate || '',
+        address: pickupForm.address.trim() || DEFAULT_NEXT_DAY_PICKUP_CONFIG.address,
+        hours: pickupForm.hours.trim() || DEFAULT_NEXT_DAY_PICKUP_CONFIG.hours,
+      });
+      setPickupSavedMsg('Next-Day Pickup settings saved.');
+      setTimeout(() => setPickupSavedMsg(null), 4000);
+    } catch (err: any) {
+      setPickupErrorMsg(err.message || 'Failed to save Next-Day Pickup settings.');
+    } finally {
+      setIsSavingPickup(false);
+    }
+  };
 
   const prodWebhookUrl = 'https://onceuponmy.com/api/chip/webhook';
 
@@ -82,6 +120,124 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ siteConfig, on
 
   return (
     <div className="max-w-2xl mx-auto animate-fade-in space-y-8">
+
+        {/* Next-Day Self Pickup Controller */}
+        <form onSubmit={handleSavePickupConfig} className="bg-white p-6 border border-brand-latte/20 rounded-[2px] shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div>
+                <h3 className="font-serif text-xl text-gray-900 flex items-center gap-2">
+                  <MapPin size={20} className="text-brand-flamingo" /> Next-Day Self Pickup
+                </h3>
+                <p className="text-xs text-gray-500 mt-1">
+                  Limited-duration store pickup option for in-stock Baby Blankets (with Once Upon 4th Edition Box) &amp; Swaddles (RM 0 shipping).
+                </p>
+              </div>
+              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap self-start ${
+                isPickupLiveNow
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : !pickupForm.enabled
+                    ? 'bg-gray-100 border-gray-200 text-gray-500'
+                    : (pickupForm.startDate && todayMYT < pickupForm.startDate)
+                      ? 'bg-amber-50 border-amber-200 text-amber-700'
+                      : 'bg-red-50 border-red-200 text-red-600'
+              }`}>
+                {isPickupLiveNow
+                  ? 'Active Now (Live)'
+                  : !pickupForm.enabled
+                    ? 'Disabled'
+                    : (pickupForm.startDate && todayMYT < pickupForm.startDate)
+                      ? 'Scheduled'
+                      : 'Ended'}
+              </span>
+            </div>
+
+            <label className="flex items-center justify-between p-3.5 bg-brand-grey/5 border border-brand-latte/20 rounded-[2px] cursor-pointer">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-gray-900 block">Enable Next-Day Pickup Option</span>
+                <span className="text-[11px] text-gray-500">Automatically goes live during the date window below (Malaysia time: {todayMYT}).</span>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(pickupForm.enabled)}
+                onChange={e => setPickupForm(prev => ({ ...prev, enabled: e.target.checked }))}
+                className="accent-brand-flamingo w-5 h-5 cursor-pointer"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5 flex items-center gap-1">
+                  <Calendar size={11} /> Start Date (MYT)
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={pickupForm.startDate}
+                  onChange={e => setPickupForm(prev => ({ ...prev, startDate: e.target.value }))}
+                  className="w-full border border-brand-latte/30 p-2.5 text-sm bg-white focus:border-brand-flamingo outline-none rounded-[2px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5 flex items-center gap-1">
+                  <Calendar size={11} /> End Date (MYT)
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={pickupForm.endDate}
+                  onChange={e => setPickupForm(prev => ({ ...prev, endDate: e.target.value }))}
+                  className="w-full border border-brand-latte/30 p-2.5 text-sm bg-white focus:border-brand-flamingo outline-none rounded-[2px]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5 flex items-center gap-1">
+                <MapPin size={11} /> Pickup Address
+              </label>
+              <textarea
+                rows={2}
+                required
+                value={pickupForm.address}
+                onChange={e => setPickupForm(prev => ({ ...prev, address: e.target.value }))}
+                className="w-full border border-brand-latte/30 p-2.5 text-sm bg-white focus:border-brand-flamingo outline-none rounded-[2px]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1.5 flex items-center gap-1">
+                <Clock size={11} /> Pickup Hours
+              </label>
+              <input
+                type="text"
+                required
+                value={pickupForm.hours}
+                onChange={e => setPickupForm(prev => ({ ...prev, hours: e.target.value }))}
+                placeholder="e.g. 12 PM - 8 PM"
+                className="w-full border border-brand-latte/30 p-2.5 text-sm bg-white focus:border-brand-flamingo outline-none rounded-[2px]"
+              />
+            </div>
+
+            {pickupSavedMsg && (
+              <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-[2px] flex items-center gap-1.5 font-medium">
+                <Check size={14} /> {pickupSavedMsg}
+              </div>
+            )}
+            {pickupErrorMsg && (
+              <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-[2px] flex items-center gap-1.5 font-medium">
+                <AlertTriangle size={14} /> {pickupErrorMsg}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSavingPickup}
+              className="bg-gray-900 hover:bg-brand-flamingo text-white px-5 py-2.5 text-[10px] font-bold uppercase tracking-widest rounded-[2px] transition-colors flex items-center gap-2 disabled:opacity-50"
+            >
+              {isSavingPickup ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+              {isSavingPickup ? 'Saving...' : 'Save Pickup Settings'}
+            </button>
+        </form>
         
         {/* CHIP Payment Gateway & Webhook Info */}
         <div className="bg-white p-6 border border-brand-latte/20 rounded-[2px] shadow-sm space-y-4">

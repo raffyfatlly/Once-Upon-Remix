@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Product, SiteConfig, Order } from '../types';
+import { Product, SiteConfig, Order, NextDayPickupConfig } from '../types';
 import { LogOut } from 'lucide-react';
 import { ProductManager } from './admin/ProductManager';
 import { SalesManager } from './admin/SalesManager';
@@ -21,6 +21,7 @@ interface AdminDashboardProps {
   onLogout: () => void;
   installPrompt: any;
   adminEmail?: string;
+  pickupConfig?: NextDayPickupConfig;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ 
@@ -32,7 +33,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateOrders,
   onLogout,
   installPrompt,
-  adminEmail = ''
+  adminEmail = '',
+  pickupConfig
 }) => {
   const isCashier = adminEmail === 'cashier@admin.com';
   const [activeTab, setActiveTab] = useState<'products' | 'sales' | 'pos' | 'packing' | 'club' | 'analytics' | 'settings'>('pos');
@@ -119,7 +121,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {currentTab === 'analytics' && <AnalyticsManager orders={orders} />}
         {currentTab === 'packing' && <PackingManager orders={orders} />}
         {currentTab === 'club' && <MumsClub />}
-        {currentTab === 'settings' && <SettingsManager siteConfig={siteConfig} onUpdateSiteConfig={onUpdateSiteConfig} installPrompt={installPrompt} />}
+        {currentTab === 'settings' && <SettingsManager siteConfig={siteConfig} onUpdateSiteConfig={onUpdateSiteConfig} installPrompt={installPrompt} pickupConfig={pickupConfig} />}
       </div>
     </div>
   );
