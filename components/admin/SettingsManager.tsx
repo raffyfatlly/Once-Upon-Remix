@@ -129,7 +129,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ siteConfig, on
                   <MapPin size={20} className="text-brand-flamingo" /> Next-Day Self Pickup
                 </h3>
                 <p className="text-xs text-gray-500 mt-1">
-                  Limited-duration store pickup option for in-stock Baby Blankets (with Once Upon 4th Edition Box) &amp; Swaddles (RM 0 shipping).
+                  Limited-duration store pickup option for in-stock Baby Blankets (1 Once Upon 4th Edition Box per blanket) &amp; Swaddles (RM 0 shipping).
                 </p>
               </div>
               <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap self-start ${

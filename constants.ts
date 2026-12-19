@@ -415,6 +415,8 @@ export interface NextDayPickupEligibility {
   eligibleItemsOnly: boolean;
   canSelectPickup: boolean;
   needsBearBox: boolean;
+  requiredBearBoxes: number;
+  missingBearBoxes: number;
   babyBlanketCount: number;
   swaddleCount: number;
   bearBoxCount: number;
@@ -525,7 +527,9 @@ export const evaluateNextDayPickupEligibility = (
 
   const mainEligibleCount = babyBlanketCount + swaddleCount;
   const eligibleItemsOnly = mainEligibleCount > 0 && !hasIneligibleMainItem && !hasPreOrderItem;
-  const needsBearBox = eligibleItemsOnly && babyBlanketCount > 0 && bearBoxCount < 1;
+  const requiredBearBoxes = eligibleItemsOnly ? babyBlanketCount : 0;
+  const missingBearBoxes = Math.max(0, requiredBearBoxes - bearBoxCount);
+  const needsBearBox = eligibleItemsOnly && missingBearBoxes > 0;
   const canSelectPickup = eligibleItemsOnly && !needsBearBox;
 
   let ineligibleReason: string | null = null;
@@ -543,6 +547,8 @@ export const evaluateNextDayPickupEligibility = (
     eligibleItemsOnly,
     canSelectPickup,
     needsBearBox,
+    requiredBearBoxes,
+    missingBearBoxes,
     babyBlanketCount,
     swaddleCount,
     bearBoxCount,

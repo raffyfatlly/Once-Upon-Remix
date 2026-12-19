@@ -84,6 +84,16 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const bearBoxProduct =
     products?.find(p => isFourthEditionBoxProduct(p) && p.isLive !== false && (p.stock ?? 0) > 0) ||
     products?.find(p => isFourthEditionBoxProduct(p) && p.isLive !== false);
+  const existingBearBoxQty = bearBoxProduct
+    ? (cart.find(i => i.id === bearBoxProduct.id)?.quantity || 0)
+    : 0;
+  const canAutoAddBearBox = Boolean(
+    bearBoxProduct &&
+    onAddToCart &&
+    pickupEligibility.missingBearBoxes > 0 &&
+    (bearBoxProduct.stock ?? 0) >= existingBearBoxQty + pickupEligibility.missingBearBoxes
+  );
+  const canClickPickup = pickupEligibility.canSelectPickup || (pickupEligibility.needsBearBox && canAutoAddBearBox);
 
   // Delivery Method ('shipping' | 'pickup')
   const [deliveryMethod, setDeliveryMethod] = useState<'shipping' | 'pickup'>('shipping');
@@ -266,7 +276,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
     if (deliveryMethod === 'pickup' && !verifiedPickup) {
       setDeliveryMethod('shipping');
-      setError("Next-Day Self Pickup is not available for these items or the pickup window has ended. Please enter a shipping address.");
+      setError(
+        currentEligibility.needsBearBox
+          ? `Next-Day Self Pickup requires ${currentEligibility.requiredBearBoxes}× Once Upon 4th Edition Box (1 per Baby Blanket). Please add the missing ${currentEligibility.missingBearBoxes} box${currentEligibility.missingBearBoxes > 1 ? 'es' : ''} or choose Standard Delivery.`
+          : "Next-Day Self Pickup is not available for these items or the pickup window has ended. Please enter a shipping address."
+      );
       setStep(2);
       return;
     }
@@ -407,7 +421,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
     if (deliveryMethod === 'pickup' && !verifiedPickup) {
       setDeliveryMethod('shipping');
-      setError("Next-Day Self Pickup is not available for these items or the pickup window has ended. Please enter a shipping address.");
+      setError(
+        currentEligibility.needsBearBox
+          ? `Next-Day Self Pickup requires ${currentEligibility.requiredBearBoxes}× Once Upon 4th Edition Box (1 per Baby Blanket). Please add the missing ${currentEligibility.missingBearBoxes} box${currentEligibility.missingBearBoxes > 1 ? 'es' : ''} or choose Standard Delivery.`
+          : "Next-Day Self Pickup is not available for these items or the pickup window has ended. Please enter a shipping address."
+      );
       setStep(2);
       return;
     }
@@ -578,13 +596,16 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                          onClick={() => {
                            if (pickupEligibility.canSelectPickup) {
                              setDeliveryMethod('pickup');
+                           } else if (pickupEligibility.needsBearBox && canAutoAddBearBox && bearBoxProduct && onAddToCart) {
+                             onAddToCart(bearBoxProduct, pickupEligibility.missingBearBoxes);
+                             setDeliveryMethod('pickup');
                            }
                          }}
-                         disabled={!pickupEligibility.canSelectPickup}
+                         disabled={!canClickPickup}
                          className={`text-left p-4 rounded-xl border transition-all flex items-start gap-3 ${
                            isPickupSelected
                              ? 'border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-400/50'
-                             : pickupEligibility.canSelectPickup
+                             : canClickPickup
                                ? 'border-brand-latte/30 bg-white hover:border-emerald-400'
                                : 'border-gray-200 bg-gray-50/70 opacity-75 cursor-not-allowed'
                          }`}
@@ -600,6 +621,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                            <div className="text-[11px] text-gray-500 mt-0.5">
                              Collect at Taman Melati ({activePickupConfig.hours})
                            </div>
+                           {pickupEligibility.needsBearBox && canAutoAddBearBox && bearBoxProduct && (
+                             <div className="text-[10px] font-semibold text-amber-800 mt-1.5">
+                               Auto-adds {pickupEligibility.missingBearBoxes}× 4th Edition Box (+RM {pickupEligibility.missingBearBoxes * bearBoxProduct.price})
+                             </div>
+                           )}
                          </div>
                        </button>
                      </div>
@@ -611,27 +637,33 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                            <Gift size={16} className="text-amber-600 flex-shrink-0 mt-0.5" />
                            <div className="leading-relaxed">
                              <strong className="block text-[11px] uppercase tracking-wider font-bold text-amber-900">
-                               Bear Box Required for Baby Blanket Pickup
+                               {pickupEligibility.requiredBearBoxes}× Bear Box Required ({pickupEligibility.babyBlanketCount} Baby Blanket{pickupEligibility.babyBlanketCount > 1 ? 's' : ''})
                              </strong>
                              <span className="text-[11px] text-amber-900/90">
-                               Each order with a Baby Blanket requires a <strong>Once Upon 4th Edition Box</strong> (+RM 8) to enable Next-Day Self Pickup. (Swaddles already include it!)
+                               For Next-Day Self Pickup, every Baby Blanket requires its own <strong>Once Upon 4th Edition Box</strong> (+RM {bearBoxProduct?.price ?? 8} each).{' '}
+                               {pickupEligibility.bearBoxCount > 0 ? (
+                                 <>You currently have <strong>{pickupEligibility.bearBoxCount}</strong> in your bag, so <strong>{pickupEligibility.missingBearBoxes} more</strong> will be added automatically.</>
+                               ) : (
+                                 <>Selecting pickup will automatically add <strong>{pickupEligibility.missingBearBoxes}×</strong> box{pickupEligibility.missingBearBoxes > 1 ? 'es' : ''}.</>
+                               )}{' '}
+                               (Swaddles already include it!)
                              </span>
                            </div>
                          </div>
-                         {bearBoxProduct && (bearBoxProduct.stock ?? 0) > 0 && onAddToCart ? (
+                         {canAutoAddBearBox && bearBoxProduct && onAddToCart ? (
                            <button
                              type="button"
                              onClick={() => {
-                               onAddToCart(bearBoxProduct, 1);
+                               onAddToCart(bearBoxProduct, pickupEligibility.missingBearBoxes);
                                setDeliveryMethod('pickup');
                              }}
                              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-gray-900 text-white px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-widest hover:bg-brand-flamingo transition-colors shadow-sm"
                            >
-                             <Plus size={12} /> Add Once Upon 4th Edition Box (+RM {bearBoxProduct.price}) & Select Pickup
+                             <Plus size={12} /> Add {pickupEligibility.missingBearBoxes}× Once Upon 4th Edition Box (+RM {pickupEligibility.missingBearBoxes * bearBoxProduct.price}) & Select Pickup
                            </button>
                          ) : (
                            <p className="text-[11px] font-semibold text-amber-800">
-                             Once Upon 4th Edition Box is currently unavailable. Please proceed with Standard Delivery.
+                             Not enough Once Upon 4th Edition Box stock for {pickupEligibility.requiredBearBoxes} baby blanket{pickupEligibility.requiredBearBoxes > 1 ? 's' : ''}. Please proceed with Standard Delivery.
                            </p>
                          )}
                        </div>
@@ -690,6 +722,14 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                             </div>
                           </div>
                         </div>
+                        {pickupEligibility.babyBlanketCount > 0 && (
+                          <p className="text-[11px] font-semibold text-emerald-900 bg-emerald-100/70 border border-emerald-200/80 rounded-lg px-3 py-2 flex items-center gap-2">
+                            <Gift size={13} className="text-emerald-700 flex-shrink-0" />
+                            <span>
+                              {pickupEligibility.bearBoxCount}× Once Upon 4th Edition Box included ({pickupEligibility.babyBlanketCount} baby blanket{pickupEligibility.babyBlanketCount > 1 ? 's' : ''} • 1 box each).
+                            </span>
+                          </p>
+                        )}
                         <p className="text-[11px] text-emerald-800/90 pt-1 italic">
                           No courier address needed. Please bring your Order Number when collecting at our Taman Melati point.
                         </p>

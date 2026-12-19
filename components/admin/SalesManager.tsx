@@ -499,6 +499,7 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
   const [orderSortBy, setOrderSortBy] = useState<'date-desc' | 'date-asc' | 'shipped-desc' | 'shipped-asc' | 'id-desc' | 'id-asc'>('date-desc');
   const [filterSource, setFilterSource] = useState<string>('all');
   const [filterCountry, setFilterCountry] = useState<string>('all');
+  const [filterDelivery, setFilterDelivery] = useState<'all' | 'pickup' | 'shipping'>('all');
   const [subTab, setSubTab] = useState<'orders' | 'customers'>('orders');
   const [customerSortBy, setCustomerSortBy] = useState<'spend-desc' | 'spend-asc' | 'orders-desc' | 'name-asc' | 'date-desc'>('spend-desc');
   const [expandedCustomerEmail, setExpandedCustomerEmail] = useState<string | null>(null);
@@ -688,7 +689,7 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
   // Reset pagination when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, filterStatus, filterProduct, startDate, endDate, dateFilterType, filterSource, filterCountry, orderSortBy, subTab, customerSortBy]);
+  }, [searchQuery, filterStatus, filterProduct, startDate, endDate, dateFilterType, filterSource, filterCountry, filterDelivery, orderSortBy, subTab, customerSortBy]);
 
   interface CustomerData {
     email: string;
@@ -1517,7 +1518,12 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
       (filterCountry === 'singapore' && isSingapore) || 
       (filterCountry === 'malaysia' && !isSingapore);
 
-    return matchesSearch && matchesStatus && matchesDate && matchesProduct && matchesSource && matchesCountry;
+    const isPickup = isNextDayPickupOrder(order);
+    const matchesDelivery = filterDelivery === 'all' ||
+      (filterDelivery === 'pickup' && isPickup) ||
+      (filterDelivery === 'shipping' && !isPickup);
+
+    return matchesSearch && matchesStatus && matchesDate && matchesProduct && matchesSource && matchesCountry && matchesDelivery;
   });
 
   const sortedOrders = React.useMemo(() => {
@@ -1930,6 +1936,18 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
                 <Store size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
               </div>
 
+              {/* Delivery Method Filter - Orders tab */}
+              {subTab === 'orders' && (
+                <div className="relative">
+                  <select value={filterDelivery} onChange={(e) => setFilterDelivery(e.target.value as 'all' | 'pickup' | 'shipping')} className="appearance-none bg-white border border-brand-latte/30 px-4 py-3 pr-10 rounded-[2px] text-xs font-bold uppercase tracking-widest focus:outline-none focus:border-brand-flamingo text-gray-600 w-full lg:w-48">
+                      <option value="all">All Delivery</option>
+                      <option value="pickup">Next-Day Pickup</option>
+                      <option value="shipping">Standard Shipping</option>
+                  </select>
+                  <MapPin size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                </div>
+              )}
+
               {/* Universal Search */}
               <div className="relative flex-1">
                 <input 
@@ -2012,7 +2030,7 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
           <div className="text-center py-24 bg-white border border-dashed border-brand-latte/30 rounded-[2px]">
             <Package size={32} className="mx-auto text-brand-latte mb-3 opacity-50" />
             <p className="text-gray-400 text-sm">No orders found matching filters.</p>
-            {(searchQuery || filterStatus !== 'all' || filterProduct !== 'all' || startDate || endDate || filterCountry !== 'all') && (
+            {(searchQuery || filterStatus !== 'all' || filterProduct !== 'all' || startDate || endDate || filterCountry !== 'all' || filterSource !== 'all' || filterDelivery !== 'all') && (
               <button 
                 onClick={() => {
                   setSearchQuery(''); 
@@ -2021,6 +2039,8 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
                   setStartDate(''); 
                   setEndDate('');
                   setFilterCountry('all');
+                  setFilterSource('all');
+                  setFilterDelivery('all');
                 }} 
                 className="text-brand-flamingo text-xs font-bold uppercase mt-2 hover:underline"
               >
@@ -2046,11 +2066,14 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
                 <tbody className="divide-y divide-brand-latte/10">
                 {paginatedOrders.map(order => {
                     const shippedDateStr = getShippedDateString(order);
+                    const isPickup = isNextDayPickupOrder(order);
                     return (
                     <React.Fragment key={order.id}>
                     <tr 
                         className={`transition-colors cursor-pointer group ${
-                        expandedOrderId === order.id ? 'bg-brand-grey/10' : selectedOrders.has(order.id) ? 'bg-brand-flamingo/5' : 'hover:bg-brand-grey/5'
+                        isPickup ? 'border-l-4 border-l-emerald-500 ' : ''
+                        }${
+                        expandedOrderId === order.id ? 'bg-brand-grey/10' : selectedOrders.has(order.id) ? 'bg-brand-flamingo/5' : isPickup ? 'bg-emerald-50/40 hover:bg-emerald-50/70' : 'hover:bg-brand-grey/5'
                         }`}
                         onClick={() => setExpandedOrderId(expandedOrderId === order.id ? null : order.id)}
                     >
@@ -2058,6 +2081,14 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
                         <td className="p-4">
                             <div className="flex items-center gap-2 flex-wrap">
                                 <div className="font-mono text-xs text-gray-400 font-bold" title={order.id}>{order.id.length > 8 ? `#${order.id.substring(0,6)}...` : `#${order.id}`}</div>
+                                {isPickup && (
+                                    <span
+                                        className="inline-flex items-center gap-1 bg-emerald-600 text-white px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded shadow-sm"
+                                        title={`Next-Day Self Pickup${order.pickupDate ? ` • ${order.pickupDate}` : ''}${order.pickupHours ? ` (${order.pickupHours})` : ''}`}
+                                    >
+                                        <MapPin size={10} /> NEXT-DAY PICKUP
+                                    </span>
+                                )}
                                 {isSingaporeOrder(order) && (
                                     <span 
                                         className="inline-flex items-center gap-1 bg-red-50 text-red-700 border border-red-200 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded shadow-2xs animate-fade-in"
@@ -2093,9 +2124,9 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
                                       <span>🇸🇬</span> SG Order
                                     </div>
                                   )}
-                                  {isNextDayPickupOrder(order) && (
-                                    <div className="bg-emerald-50 text-emerald-800 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded w-fit tracking-widest border border-emerald-200 flex items-center gap-1">
-                                      <MapPin size={9} /> Next-Day Pickup
+                                  {isPickup && (
+                                    <div className="bg-emerald-50 text-emerald-800 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded w-fit tracking-wider border border-emerald-300 flex items-center gap-1">
+                                      <Clock size={9} /> {order.pickupDate ? `Pickup: ${order.pickupDate}` : 'Self Pickup • RM 0'}
                                     </div>
                                   )}
                                 </div>
@@ -2655,14 +2686,20 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
                                   {cust.orders.map((histOrder, idx) => {
                                     const oDate = formatKLDate(histOrder.date);
                                     const oTime = formatKLTime(histOrder.date);
+                                    const isHistPickup = isNextDayPickupOrder(histOrder);
                                     return (
                                       <div key={histOrder.id} className="bg-white border border-brand-latte/20 p-4 rounded-[2px] shadow-sm relative overflow-hidden group hover:border-brand-flamingo/30 transition-all">
                                         {/* Corner Line Indicator */}
-                                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-brand-flamingo/40"></div>
+                                        <div className={`absolute left-0 top-0 bottom-0 w-1 ${isHistPickup ? 'bg-emerald-500' : 'bg-brand-flamingo/40'}`}></div>
                                         
                                         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
                                           <div className="flex items-center gap-2 flex-wrap pl-1">
                                             <span className="font-mono text-xs font-bold text-gray-900">#{histOrder.id.substring(0, 8).toUpperCase()}</span>
+                                            {isHistPickup && (
+                                              <span className="text-[9px] font-bold uppercase bg-emerald-600 text-white px-2 py-0.5 rounded inline-flex items-center gap-1 shadow-sm">
+                                                <MapPin size={10} /> NEXT-DAY PICKUP
+                                              </span>
+                                            )}
                                             {isSingaporeOrder(histOrder) && (
                                               <span className="text-[9px] font-bold uppercase bg-red-50 text-red-700 border border-red-200 px-1.5 py-0.5 rounded inline-flex items-center gap-1">
                                                 <span>🇸🇬</span> SG
@@ -2714,8 +2751,10 @@ export const SalesManager: React.FC<SalesManagerProps> = ({ orders, products }) 
                                           <div className="text-xs text-gray-500 space-y-1">
                                             {histOrder.shippingAddress && (
                                               <div className="flex items-start gap-1">
-                                                <MapPin size={12} className="text-gray-400 mt-0.5 flex-shrink-0" />
-                                                <span className="truncate max-w-md" title={histOrder.shippingAddress}>Shipping: {histOrder.shippingAddress}</span>
+                                                <MapPin size={12} className={`${isHistPickup ? 'text-emerald-600' : 'text-gray-400'} mt-0.5 flex-shrink-0`} />
+                                                <span className="truncate max-w-md" title={histOrder.pickupLocation || histOrder.shippingAddress}>
+                                                  {isHistPickup ? `Pickup: ${histOrder.pickupLocation || histOrder.shippingAddress}` : `Shipping: ${histOrder.shippingAddress}`}
+                                                </span>
                                               </div>
                                             )}
                                             {histOrder.adminNotes && (
