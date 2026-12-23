@@ -1,17 +1,19 @@
 
 import React, { useState } from 'react';
-import { Product } from '../types';
+import { Product, SwaddleDiscountConfig } from '../types';
 import { ShoppingBag, Sparkles, Loader2, Check, Clock } from 'lucide-react';
-import { usesSeparateBlanketStock, getBlanketVariantStock, getBlanketTotalDisplayStock } from '../constants';
+import { usesSeparateBlanketStock, getBlanketVariantStock, getBlanketTotalDisplayStock, getSwaddlePricing, formatRMPrice } from '../constants';
 
 interface ProductCardProps {
   product: Product;
   onAddToCart: (product: Product, quantity: number) => void;
   onClick: (product: Product) => void;
   index?: number;
+  swaddleDiscountConfig?: SwaddleDiscountConfig;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, onClick }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, onClick, swaddleDiscountConfig }) => {
+  const swaddlePricing = getSwaddlePricing(product, swaddleDiscountConfig);
   const [addState, setAddState] = useState<'idle' | 'loading' | 'success'>('idle');
 
   const separateBlanket = usesSeparateBlanketStock(product);
@@ -63,6 +65,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
                   </div>
                 )}
                 
+                {swaddlePricing.hasDiscount && !isSoldOut && (
+                  <div className="absolute top-3 left-3 z-20 pointer-events-none">
+                    <span className="inline-block px-2.5 py-1 bg-brand-flamingo text-white text-[9px] font-bold uppercase tracking-wider rounded-full shadow-md">
+                      {swaddlePricing.label}
+                    </span>
+                  </div>
+                )}
+                
                 {isPreOrder ? (
                   // Center position. Restored to text-[10px] for better visibility as requested.
                   <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 pointer-events-none">
@@ -106,14 +116,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
         </p>
         <p className="font-serif text-gray-500 mb-4 max-w-[250px] mx-auto text-sm leading-relaxed line-clamp-2 opacity-80">{descriptionPreview}</p>
         <div className="flex flex-col items-center gap-2">
-          <div className="inline-block px-5 py-1.5 rounded-full border border-brand-latte/30 bg-white shadow-sm group-hover:border-brand-flamingo/30 transition-colors">
-            <span className="font-sans font-bold text-sm tracking-widest text-gray-900">
-              {product.hasSizes && (product.babyPrice || product.adultPrice)
-                ? (product.babyPrice && product.adultPrice && product.babyPrice !== product.adultPrice
-                    ? `RM ${product.babyPrice} – RM ${product.adultPrice}`
-                    : `RM ${product.babyPrice || product.adultPrice || product.price}`)
-                : `RM ${product.price}`}
-            </span>
+          <div className={`inline-flex items-center gap-2 px-5 py-1.5 rounded-full border bg-white shadow-sm transition-colors ${swaddlePricing.hasDiscount ? 'border-brand-flamingo/40' : 'border-brand-latte/30 group-hover:border-brand-flamingo/30'}`}>
+            {swaddlePricing.hasDiscount ? (
+              <>
+                <span className="font-sans text-xs text-gray-400 line-through tracking-wide">
+                  RM {formatRMPrice(swaddlePricing.originalPrice)}
+                </span>
+                <span className="font-sans font-bold text-sm tracking-widest text-brand-flamingo">
+                  RM {formatRMPrice(swaddlePricing.finalPrice)}
+                </span>
+              </>
+            ) : (
+              <span className="font-sans font-bold text-sm tracking-widest text-gray-900">
+                {product.hasSizes && (product.babyPrice || product.adultPrice)
+                  ? (product.babyPrice && product.adultPrice && product.babyPrice !== product.adultPrice
+                      ? `RM ${product.babyPrice} – RM ${product.adultPrice}`
+                      : `RM ${product.babyPrice || product.adultPrice || product.price}`)
+                  : `RM ${product.price}`}
+              </span>
+            )}
           </div>
           
           {/* Updated Text Description for Pre-orders */}

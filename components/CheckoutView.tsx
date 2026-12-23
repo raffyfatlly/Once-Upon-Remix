@@ -12,6 +12,7 @@ import {
   evaluateNextDayPickupEligibility,
   isFourthEditionBoxProduct,
   getMalaysiaNextDayLabel,
+  formatRMPrice,
 } from '../constants';
 
 interface CheckoutViewProps {
@@ -38,6 +39,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   
   // Cart & Totals
   const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const totalSwaddleSavings = cart.reduce((sum, item) => sum + ((item.discountAmount || 0) * item.quantity), 0);
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   
   const isAddonProduct = (p: CartItem) => {
@@ -989,8 +991,18 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                  </div>
                  <div className="flex-1 min-w-0">
                    <h4 className="font-serif text-gray-900 text-sm truncate">{item.name}</h4>
-                   <div className="flex items-center gap-1.5 mt-0.5">
-                     <p className="text-[10px] text-gray-500 font-sans uppercase tracking-wide">RM {item.price}</p>
+                   <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                     {item.originalPrice && item.discountAmount && item.originalPrice > item.price ? (
+                       <>
+                         <p className="text-[10px] text-gray-400 line-through font-sans">RM {formatRMPrice(item.originalPrice)}</p>
+                         <p className="text-[10px] text-brand-flamingo font-bold font-sans uppercase tracking-wide">RM {formatRMPrice(item.price)}</p>
+                         <span className="text-[8.5px] font-bold bg-brand-flamingo/10 text-brand-flamingo px-1.5 py-0.2 rounded-full">
+                           -RM {formatRMPrice(item.discountAmount)}
+                         </span>
+                       </>
+                     ) : (
+                       <p className="text-[10px] text-gray-500 font-sans uppercase tracking-wide">RM {formatRMPrice(item.price)}</p>
+                     )}
                      {(() => {
                        const isLuggage = item.productType === 'luggage-cover' || (item.collection && item.collection.toLowerCase().includes('luggage')) || (item.category && item.category.toLowerCase().includes('luggage'));
                        if (!isLuggage) return null;
@@ -1008,8 +1020,15 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                       </p>
                    )}
                  </div>
-                 <div className="font-sans text-sm font-bold text-gray-900">
-                   RM {item.price * item.quantity}
+                 <div className="font-sans text-sm font-bold text-gray-900 text-right">
+                   {item.originalPrice && item.discountAmount && item.originalPrice > item.price && (
+                     <span className="block text-[10px] font-normal text-gray-400 line-through">
+                       RM {formatRMPrice(item.originalPrice * item.quantity)}
+                     </span>
+                   )}
+                   <span className={item.discountAmount ? 'text-brand-flamingo' : ''}>
+                     RM {formatRMPrice(item.price * item.quantity)}
+                   </span>
                  </div>
               </div>
             ))}
@@ -1089,9 +1108,15 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
           </div>
 
           <div className="border-t border-brand-latte/20 pt-6 space-y-3">
+             {totalSwaddleSavings > 0 && (
+               <div className="flex justify-between text-sm font-sans text-brand-flamingo font-medium">
+                 <span>Swaddle Discount</span>
+                 <span>- RM {formatRMPrice(totalSwaddleSavings)}</span>
+               </div>
+             )}
              <div className="flex justify-between text-sm font-sans text-gray-600">
                 <span>Subtotal</span>
-                <span>RM {subtotal}</span>
+                <span>RM {formatRMPrice(subtotal)}</span>
              </div>
              <div className="flex justify-between text-sm font-sans text-gray-600 items-center">
                 <span>{isPickupSelected ? 'Self Pickup' : 'Shipping'}</span>

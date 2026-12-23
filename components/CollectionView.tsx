@@ -1,14 +1,15 @@
 
 import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Product } from '../types';
+import { Product, SwaddleDiscountConfig } from '../types';
 import { ProductCard } from './ProductCard';
-import { AlertCircle, Star, Sparkles, Instagram } from 'lucide-react';
-import { getProductSlug, sortCollectionProducts } from '../constants';
+import { AlertCircle, Star, Sparkles, Instagram, Tag } from 'lucide-react';
+import { getProductSlug, sortCollectionProducts, formatRMPrice } from '../constants';
 
 interface CollectionViewProps {
   products: Product[];
   onAddToCart: (product: Product, quantity: number) => void;
+  swaddleDiscountConfig?: SwaddleDiscountConfig;
 }
 
 const SectionDivider = () => (
@@ -19,7 +20,7 @@ const SectionDivider = () => (
   </div>
 );
 
-export const CollectionView: React.FC<CollectionViewProps> = ({ products, onAddToCart }) => {
+export const CollectionView: React.FC<CollectionViewProps> = ({ products, onAddToCart, swaddleDiscountConfig }) => {
   const { name } = useParams<{ name: string }>();
   const navigate = useNavigate();
   const collectionName = name ? decodeURIComponent(name) : '';
@@ -85,6 +86,14 @@ export const CollectionView: React.FC<CollectionViewProps> = ({ products, onAddT
                 : 'Curated stories and cherished gifts.'}
             </p>
             <div className="w-16 h-[1px] bg-brand-flamingo mx-auto my-6"></div>
+            {collectionName.toLowerCase().includes('swaddle') && swaddleDiscountConfig?.enabled && Number(swaddleDiscountConfig.discountAmount) > 0 && (
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-brand-flamingo/10 border border-brand-flamingo/25 text-brand-flamingo text-[11px] font-bold uppercase tracking-widest mt-2">
+                <Tag size={12} />
+                <span>
+                  {swaddleDiscountConfig.label?.trim() || `RM ${formatRMPrice(swaddleDiscountConfig.discountAmount)} Off`} • Now RM {formatRMPrice(Math.max(0, (filteredProducts[0]?.price ?? 128) - swaddleDiscountConfig.discountAmount))} (NP RM {formatRMPrice(filteredProducts[0]?.price ?? 128)})
+                </span>
+              </div>
+            )}
           </div>
        </div>
 
@@ -206,6 +215,7 @@ export const CollectionView: React.FC<CollectionViewProps> = ({ products, onAddT
                   onAddToCart={(p, qty) => onAddToCart(p, qty)}
                   onClick={(p) => navigate(`/product/${getProductSlug(p)}`)}
                   index={index}
+                  swaddleDiscountConfig={swaddleDiscountConfig}
                 />
               ))}
             </div>

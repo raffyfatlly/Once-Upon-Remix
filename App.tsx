@@ -18,13 +18,13 @@ import { IntroOverlay } from './components/IntroOverlay';
 import { OurStory } from './components/OurStory';
 import { RefundPolicy, ShippingPolicy, PrivacyPolicy, TermsPolicy, BusinessInfoPolicy } from './components/Policies';
 import { LinkRedirector } from './components/LinkRedirector';
-import { getProductSlug, sortCollectionProducts, usesSeparateBlanketStock, getBlanketVariantStock, resolveCartItemBlanketSize, DEFAULT_NEXT_DAY_PICKUP_CONFIG } from './constants';
+import { getProductSlug, sortCollectionProducts, usesSeparateBlanketStock, getBlanketVariantStock, resolveCartItemBlanketSize, DEFAULT_NEXT_DAY_PICKUP_CONFIG, DEFAULT_SWADDLE_DISCOUNT_CONFIG, getSwaddlePricing, formatRMPrice } from './constants';
 import { AmbassadorLogin } from './components/AmbassadorLogin';
 import { AmbassadorDashboard } from './components/AmbassadorDashboard';
 import { CakenicLandingPage } from './components/CakenicLandingPage';
-import { Product, SiteConfig, CartItem, Order, Ambassador, NextDayPickupConfig } from './types';
+import { Product, SiteConfig, CartItem, Order, Ambassador, NextDayPickupConfig, SwaddleDiscountConfig } from './types';
 import { Star, Cloud, AlertCircle, ArrowRight, ChevronLeft, ChevronRight, Sparkles, Clock } from 'lucide-react';
-import { subscribeToProducts, subscribeToOrders, subscribeToNextDayPickupConfig } from './firebase';
+import { subscribeToProducts, subscribeToOrders, subscribeToNextDayPickupConfig, subscribeToSwaddleDiscountConfig } from './firebase';
 import { initializeAnalytics, trackAddToCart } from './analytics';
 import { PRODUCTS } from './constants';
 
@@ -82,8 +82,9 @@ const Layout: React.FC<{
 const StoreFront: React.FC<{ 
   products: Product[]; 
   siteConfig: SiteConfig; 
-  onAddToCart: (p: Product, qty: number) => void; 
-}> = ({ products, siteConfig, onAddToCart }) => {
+  onAddToCart: (p: Product, qty: number) => void;
+  swaddleDiscountConfig?: SwaddleDiscountConfig;
+}> = ({ products, siteConfig, onAddToCart, swaddleDiscountConfig }) => {
   const navigate = useNavigate();
   
   // Group products by collection
@@ -320,7 +321,11 @@ const StoreFront: React.FC<{
                         </p>
                         <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-gold/15 text-brand-gold border border-brand-gold/20 text-[8.5px] font-bold uppercase tracking-[0.12em] mt-2">
                           <Sparkles size={9} />
-                          <span>Newly Released</span>
+                          <span>
+                            {swaddleDiscountConfig?.enabled && Number(swaddleDiscountConfig.discountAmount) > 0
+                              ? `${swaddleDiscountConfig.label?.trim() || `RM ${formatRMPrice(swaddleDiscountConfig.discountAmount)} Off`} • Now RM ${formatRMPrice(Math.max(0, (groupedProducts['Swaddle']?.[0]?.price ?? 128) - swaddleDiscountConfig.discountAmount))}`
+                              : 'Newly Released'}
+                          </span>
                         </div>
                       </div>
 
@@ -443,8 +448,14 @@ const StoreFront: React.FC<{
                               {chapterLabel}
                             </span>
                             {isSwaddle && (
-                              <span className="text-[9px] font-sans font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-brand-gold/15 text-brand-gold border border-brand-gold/25">
-                                New Release
+                              <span className={`text-[9px] font-sans font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                                swaddleDiscountConfig?.enabled && Number(swaddleDiscountConfig.discountAmount) > 0
+                                  ? 'bg-brand-flamingo text-white border-brand-flamingo'
+                                  : 'bg-brand-gold/15 text-brand-gold border-brand-gold/25'
+                              }`}>
+                                {swaddleDiscountConfig?.enabled && Number(swaddleDiscountConfig.discountAmount) > 0
+                                  ? `${swaddleDiscountConfig.label?.trim() || `RM ${formatRMPrice(swaddleDiscountConfig.discountAmount)} Off`}`
+                                  : 'New Release'}
                               </span>
                             )}
                             {isLuggage && (
@@ -521,6 +532,7 @@ const StoreFront: React.FC<{
                                 onAddToCart={(p, qty) => onAddToCart(p, qty)}
                                 onClick={(p) => navigate(`/product/${getProductSlug(p)}`)}
                                 index={index}
+                                swaddleDiscountConfig={swaddleDiscountConfig}
                               />
                             </div>
                           ))}
@@ -663,6 +675,9 @@ const App: React.FC = () => {
   // Next-Day Self Pickup config
   const [pickupConfig, setPickupConfig] = useState<NextDayPickupConfig>(DEFAULT_NEXT_DAY_PICKUP_CONFIG);
 
+  // Swaddle Discount config
+  const [swaddleDiscountConfig, setSwaddleDiscountConfig] = useState<SwaddleDiscountConfig>(DEFAULT_SWADDLE_DISCOUNT_CONFIG);
+
   // Cart State
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -719,10 +734,14 @@ const App: React.FC = () => {
     const unsubscribePickupConfig = subscribeToNextDayPickupConfig((cfg) => {
       setPickupConfig(cfg);
     });
+    const unsubscribeSwaddleDiscount = subscribeToSwaddleDiscountConfig((cfg) => {
+      setSwaddleDiscountConfig(cfg);
+    });
     return () => {
       unsubscribeProducts();
       unsubscribeOrders();
       unsubscribePickupConfig();
+      unsubscribeSwaddleDiscount();
     };
   }, []);
 
@@ -968,7 +987,39 @@ const App: React.FC = () => {
     setCart([]);
   };
 
-  const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const effectiveCart = React.useMemo(() => {
+    return cart.map(item => {
+      const hasBox = Boolean(item.id?.endsWith('-protected') || item.addShippingBox);
+      const boxExtra = hasBox ? 2 : 0;
+      const baseId = (item.baseProductId || item.id || '').replace(/-protected$/, '').replace(/-(baby|adult)$/i, '');
+      const liveProduct = products.find(p => p.id === baseId || p.id === item.baseProductId || p.id === item.id);
+      const basePrice = Number(liveProduct?.price ?? Math.max(0, Number(item.originalPrice ?? item.price) - boxExtra));
+      const pricing = getSwaddlePricing({ ...(liveProduct || item), price: basePrice }, swaddleDiscountConfig);
+
+      if (pricing.hasDiscount) {
+        return {
+          ...item,
+          price: pricing.finalPrice + boxExtra,
+          originalPrice: basePrice + boxExtra,
+          discountAmount: pricing.discountAmount,
+        };
+      }
+
+      if (item.originalPrice !== undefined || item.discountAmount !== undefined) {
+        const cleanItem = { ...item };
+        delete cleanItem.originalPrice;
+        delete cleanItem.discountAmount;
+        return {
+          ...cleanItem,
+          price: basePrice + boxExtra,
+        };
+      }
+
+      return item;
+    });
+  }, [cart, products, swaddleDiscountConfig]);
+
+  const cartCount = effectiveCart.reduce((sum, item) => sum + item.quantity, 0);
 
   const regularProducts = products.filter(p => !isAddonProduct(p) && !p.isPosOnly && !p.isCakenicOnly && p.isLive !== false && (p as any).isLive !== 'false' && !isProtectionDuplicate(p));
   const isCakenicPage = pathname.startsWith('/cakenic');
@@ -986,7 +1037,7 @@ const App: React.FC = () => {
         {/* Public Store Routes */}
         <Route path="/" element={
           <Layout cartCount={cartCount} products={regularProducts}>
-            <StoreFront products={regularProducts} siteConfig={siteConfig} onAddToCart={handleAddToCart} />
+            <StoreFront products={regularProducts} siteConfig={siteConfig} onAddToCart={handleAddToCart} swaddleDiscountConfig={swaddleDiscountConfig} />
           </Layout>
         } />
         
@@ -999,20 +1050,20 @@ const App: React.FC = () => {
         {/* Clean URL Product Route (Slug or ID) */}
         <Route path="/product/:slug" element={
           <Layout cartCount={cartCount} products={regularProducts}>
-            <ProductDetails products={products.filter(p => !p.isPosOnly && !p.isCakenicOnly && p.isLive !== false && (p as any).isLive !== 'false' && !isProtectionDuplicate(p))} onAddToCart={handleAddToCart} />
+            <ProductDetails products={products.filter(p => !p.isPosOnly && !p.isCakenicOnly && p.isLive !== false && (p as any).isLive !== 'false' && !isProtectionDuplicate(p))} onAddToCart={handleAddToCart} swaddleDiscountConfig={swaddleDiscountConfig} />
           </Layout>
         } />
         
         <Route path="/collections/:name" element={
           <Layout cartCount={cartCount} products={regularProducts}>
-            <CollectionView products={regularProducts} onAddToCart={handleAddToCart} />
+            <CollectionView products={regularProducts} onAddToCart={handleAddToCart} swaddleDiscountConfig={swaddleDiscountConfig} />
           </Layout>
         } />
         
         <Route path="/cart" element={
           <Layout cartCount={cartCount} products={regularProducts}>
             <CartView 
-              cart={cart}
+              cart={effectiveCart}
               products={products}
               onUpdateQuantity={handleUpdateCartQuantity}
               onRemoveItem={handleRemoveFromCart}
@@ -1030,7 +1081,7 @@ const App: React.FC = () => {
         
         <Route path="/checkout" element={
           <CheckoutView 
-            cart={cart}
+            cart={effectiveCart}
             products={products}
             onAddToCart={handleAddToCart}
             pickupConfig={pickupConfig}
@@ -1119,6 +1170,7 @@ const App: React.FC = () => {
               installPrompt={deferredPrompt}
               adminEmail={adminEmail}
               pickupConfig={pickupConfig}
+              swaddleDiscountConfig={swaddleDiscountConfig}
             />
           ) : (
             <AdminLogin onLogin={(email) => {

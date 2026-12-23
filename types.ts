@@ -38,6 +38,8 @@ export interface CartItem extends Product {
   sizeOption?: string;
   isPickedUp?: boolean; // POS-specific: customer already collected this item in store
   addShippingBox?: boolean;
+  originalPrice?: number; // original unit price before automatic promo discount
+  discountAmount?: number; // RM discount applied per unit
 }
 
 export interface SiteConfig {
@@ -50,6 +52,12 @@ export interface NextDayPickupConfig {
   endDate: string;   // YYYY-MM-DD (Malaysia MYT)
   address: string;
   hours: string;
+}
+
+export interface SwaddleDiscountConfig {
+  enabled: boolean;
+  discountAmount: number; // RM off per swaddle (e.g. 18 -> RM 128 becomes RM 110)
+  label?: string;         // optional promo badge text (defaults to "RM X Off")
 }
 
 export interface Order {

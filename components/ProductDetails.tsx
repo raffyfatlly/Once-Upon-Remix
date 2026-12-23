@@ -1,15 +1,16 @@
 
 import React, { useState, useEffect } from 'react';
-import { Product } from '../types';
+import { Product, SwaddleDiscountConfig } from '../types';
 import { ArrowLeft, Minus, Plus, ShoppingBag, Truck, Info, Leaf, Loader2, Check, AlertCircle, Ruler, Share2, Clock, ArrowRight } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ProductCard } from './ProductCard';
 import { trackViewItem } from '../analytics';
-import { getProductSlug, usesSeparateBlanketStock, getBlanketVariantStock } from '../constants';
+import { getProductSlug, usesSeparateBlanketStock, getBlanketVariantStock, getSwaddlePricing, formatRMPrice } from '../constants';
 
 interface ProductDetailsProps {
   products: Product[];
   onAddToCart: (product: Product, quantity: number) => void;
+  swaddleDiscountConfig?: SwaddleDiscountConfig;
 }
 
 const AccordionItem: React.FC<{ title: string; children: React.ReactNode; isOpen: boolean; toggle: () => void }> = ({ title, children, isOpen, toggle }) => (
@@ -26,7 +27,7 @@ const AccordionItem: React.FC<{ title: string; children: React.ReactNode; isOpen
   </div>
 );
 
-export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddToCart }) => {
+export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddToCart, swaddleDiscountConfig }) => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const [product, setProduct] = useState<Product | undefined>(undefined);
@@ -190,6 +191,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
   const isPreOrder = isLuggage || (stock <= 0 && isBlanket) || Boolean((product as any).isPreOrder) || (product.badge || '').toLowerCase().includes('pre-order');
   const isSoldOut = stock <= 0 && !isBlanket && !isLuggage && !isPreOrder;
   const isLowStock = !isPreOrder && stock > 0 && stock <= 5;
+  const swaddlePricing = getSwaddlePricing(product, swaddleDiscountConfig);
   
   // If pre-order, quantity is effectively unlimited (or reasonable max), else capped by stock
   const maxQty = isPreOrder ? 100 : stock;
@@ -248,6 +250,13 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
                    <span className="font-serif text-sm text-gray-500 font-medium">Photo Coming Soon</span>
                  </div>
                )}
+               {swaddlePricing.hasDiscount && !isSoldOut && (
+                  <div className="absolute top-4 left-4 pointer-events-none z-10">
+                    <span className="inline-block px-3 py-1.5 bg-brand-flamingo text-white text-[10px] md:text-xs font-bold uppercase tracking-widest rounded-full shadow-md">
+                      {swaddlePricing.label}
+                    </span>
+                  </div>
+               )}
                {isPreOrder ? (
                   // Made smaller on mobile (px-3 py-1.5 text-xs) and larger on desktop (md:px-6 md:py-3 md:text-xl)
                   <div className="absolute top-4 right-4 pointer-events-none">
@@ -287,15 +296,29 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
                   {shareStatus === 'copied' ? (<Check size={20} className="text-brand-green" strokeWidth={1.5} />) : (<Share2 size={20} strokeWidth={1.5} />)}
                </button>
             </div>
-            <div className="flex items-center gap-4 mb-8">
-              <span className="font-serif text-2xl text-gray-900">
-                RM {product.hasSizes 
-                  ? (selectedSize === 'adult' 
-                      ? (product.adultPrice || (isLuggage ? 118 : 108)) 
-                      : (product.babyPrice || (isLuggage ? 98 : 88)))
-                  : product.price}
-              </span>
-              <div className="h-4 w-[1px] bg-gray-200"></div>
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-8">
+              {swaddlePricing.hasDiscount && !product.hasSizes ? (
+                <div className="flex items-baseline gap-2.5">
+                  <span className="font-serif text-3xl text-brand-flamingo font-bold">
+                    RM {formatRMPrice(swaddlePricing.finalPrice)}
+                  </span>
+                  <span className="font-serif text-lg text-gray-400 line-through">
+                    RM {formatRMPrice(swaddlePricing.originalPrice)}
+                  </span>
+                  <span className="self-center px-2.5 py-0.5 rounded-full bg-brand-flamingo/10 border border-brand-flamingo/20 text-brand-flamingo text-[10px] font-bold uppercase tracking-wider">
+                    Save RM {formatRMPrice(swaddlePricing.discountAmount)}
+                  </span>
+                </div>
+              ) : (
+                <span className="font-serif text-2xl text-gray-900">
+                  RM {product.hasSizes 
+                    ? (selectedSize === 'adult' 
+                        ? (product.adultPrice || (isLuggage ? 118 : 108)) 
+                        : (product.babyPrice || (isLuggage ? 98 : 88)))
+                    : product.price}
+                </span>
+              )}
+              <div className="h-4 w-[1px] bg-gray-200 hidden sm:block"></div>
               <span className="font-script text-xl text-brand-gold">
                 {isLuggage ? 'Luggage Cover Collection' : (!product.collection || product.collection === 'Blankets') ? 'Blanket Collection' : product.collection}
               </span>
@@ -510,6 +533,8 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
                 const isPreOrder = stock <= 0 && pIsBlanket;
                 const isSoldOut = stock <= 0 && !pIsBlanket;
 
+                const relPricing = getSwaddlePricing(p, swaddleDiscountConfig);
+
                 return (
                   <div 
                     key={p.id} 
@@ -529,6 +554,13 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
                       />
                       
                       {/* Minimalist badges */}
+                      {relPricing.hasDiscount && !isSoldOut && (
+                        <div className="absolute top-3 right-3 z-10">
+                          <span className="px-2 py-0.5 bg-brand-flamingo text-white rounded-full text-[8px] font-bold uppercase tracking-wider shadow-sm">
+                            {relPricing.label}
+                          </span>
+                        </div>
+                      )}
                       {isPreOrder && (
                         <div className="absolute top-3 left-3 z-10">
                           <span className="px-2 py-0.5 bg-white/90 backdrop-blur-[2px] border border-brand-gold/25 rounded-full text-[8px] font-bold font-serif text-brand-gold uppercase tracking-wider">
@@ -553,9 +585,16 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
                       <p className="font-script text-sm sm:text-lg text-brand-gold mt-0.5 leading-none">
                         {p.collection || (pIsBlanket ? 'Blankets' : 'Swaddles')}
                       </p>
-                      <p className="font-sans font-bold text-[10px] sm:text-xs text-gray-500 mt-1 tracking-widest">
-                        RM {p.price}
-                      </p>
+                      {relPricing.hasDiscount ? (
+                        <p className="font-sans text-[10px] sm:text-xs mt-1 tracking-wider flex items-center justify-center gap-1.5">
+                          <span className="text-gray-400 line-through">RM {formatRMPrice(relPricing.originalPrice)}</span>
+                          <span className="font-bold text-brand-flamingo">RM {formatRMPrice(relPricing.finalPrice)}</span>
+                        </p>
+                      ) : (
+                        <p className="font-sans font-bold text-[10px] sm:text-xs text-gray-500 mt-1 tracking-widest">
+                          RM {p.price}
+                        </p>
+                      )}
                     </div>
                   </div>
                 );

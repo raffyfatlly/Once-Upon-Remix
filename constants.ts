@@ -1,5 +1,5 @@
 
-import { Product, CartItem, NextDayPickupConfig } from './types';
+import { Product, CartItem, NextDayPickupConfig, SwaddleDiscountConfig } from './types';
 
 export const PRODUCTS: Product[] = [
   {
@@ -566,6 +566,114 @@ export const isNextDayPickupOrder = (order?: {
   if (order.deliveryMethod === 'pickup') return true;
   return Boolean(order.shippingAddress && order.shippingAddress.includes('[NEXT-DAY PICKUP]'));
 };
+
+export const DEFAULT_SWADDLE_DISCOUNT_CONFIG: SwaddleDiscountConfig = {
+  enabled: true,
+  discountAmount: 18,
+  label: 'RM 18 Off',
+};
+
+export const isSwaddleProductType = (p?: Partial<Product | CartItem> | null): boolean => {
+  if (!p) return false;
+  const col = (p.collection || '').toLowerCase();
+  const cat = (p.category || '').toLowerCase();
+  const name = (p.name || '').toLowerCase();
+  const pt = (p.productType || '').toLowerCase();
+
+  if (
+    p.isCakenicOnly ||
+    pt === 'ticket' ||
+    col.includes('cakenic') ||
+    cat.includes('ticket') ||
+    pt === 'luggage-cover' ||
+    col.includes('luggage') ||
+    cat.includes('luggage')
+  ) {
+    return false;
+  }
+
+  const isOil = /\bhair oil\b|\bbody oil\b|\bessential oil\b|\bperfume oil\b|\boil\b/.test(name);
+  if (
+    p.isCheckoutAddon ||
+    pt === 'addon' ||
+    col.includes('add-on') ||
+    col.includes('addon') ||
+    cat.includes('add-on') ||
+    cat.includes('addon') ||
+    name.includes('perfume') ||
+    isOil ||
+    name.includes('mirror') ||
+    name.includes('gift card') ||
+    name.includes('gift box') ||
+    name.includes('edition box')
+  ) {
+    return false;
+  }
+
+  if (pt === 'swaddle' || col.includes('swaddle') || cat.includes('swaddle')) {
+    return true;
+  }
+
+  return false;
+};
+
+export interface SwaddlePricing {
+  hasDiscount: boolean;
+  originalPrice: number;
+  finalPrice: number;
+  discountAmount: number;
+  label: string;
+}
+
+export const getSwaddlePricing = (
+  product?: Partial<Product | CartItem> | null,
+  discountConfig?: SwaddleDiscountConfig | null
+): SwaddlePricing => {
+  const basePrice = Number(product?.price ?? 0);
+  if (
+    !product ||
+    !discountConfig ||
+    !discountConfig.enabled ||
+    Number(discountConfig.discountAmount || 0) <= 0 ||
+    !isSwaddleProductType(product)
+  ) {
+    return {
+      hasDiscount: false,
+      originalPrice: basePrice,
+      finalPrice: basePrice,
+      discountAmount: 0,
+      label: '',
+    };
+  }
+
+  const requestedDiscount = Math.max(0, Number(discountConfig.discountAmount || 0));
+  const actualDiscount = Math.min(basePrice, requestedDiscount);
+  if (actualDiscount <= 0) {
+    return {
+      hasDiscount: false,
+      originalPrice: basePrice,
+      finalPrice: basePrice,
+      discountAmount: 0,
+      label: '',
+    };
+  }
+
+  const customLabel = (discountConfig.label || '').trim();
+  const formattedAmt = Number.isInteger(actualDiscount) ? `${actualDiscount}` : actualDiscount.toFixed(2);
+  return {
+    hasDiscount: true,
+    originalPrice: basePrice,
+    finalPrice: Math.max(0, basePrice - actualDiscount),
+    discountAmount: actualDiscount,
+    label: customLabel || `RM ${formattedAmt} Off`,
+  };
+};
+
+export const formatRMPrice = (amount: number): string => {
+  const num = Number(amount || 0);
+  return Number.isInteger(num) ? `${num}` : num.toFixed(2);
+};
+
 
 
 

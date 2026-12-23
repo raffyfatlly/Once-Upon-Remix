@@ -1,18 +1,24 @@
 
 import React, { useState, useEffect } from 'react';
-import { SiteConfig, NextDayPickupConfig } from '../../types';
+import { SiteConfig, NextDayPickupConfig, SwaddleDiscountConfig, Product } from '../../types';
 import { Upload, Loader2, Database, AlertTriangle, Check, CreditCard, Copy, Globe, MapPin, Calendar, Clock } from 'lucide-react';
 import { resetOrderSystem, uploadImage, updateNextDayPickupConfigInDb } from '../../firebase';
-import { DEFAULT_NEXT_DAY_PICKUP_CONFIG, getMalaysiaDateStr, isNextDayPickupWindowActive } from '../../constants';
+import { DEFAULT_NEXT_DAY_PICKUP_CONFIG, getMalaysiaDateStr, isNextDayPickupWindowActive, isSwaddleProductType } from '../../constants';
+import { SwaddleDiscountCard } from './SwaddleDiscountCard';
 
 interface SettingsManagerProps {
   siteConfig: SiteConfig;
   onUpdateSiteConfig: (config: SiteConfig) => void;
   installPrompt: any;
   pickupConfig?: NextDayPickupConfig;
+  products?: Product[];
+  swaddleDiscountConfig?: SwaddleDiscountConfig;
 }
 
-export const SettingsManager: React.FC<SettingsManagerProps> = ({ siteConfig, onUpdateSiteConfig, installPrompt, pickupConfig }) => {
+export const SettingsManager: React.FC<SettingsManagerProps> = ({ siteConfig, onUpdateSiteConfig, installPrompt, pickupConfig, products, swaddleDiscountConfig }) => {
+  const referenceSwaddlePrice = products?.find(p => isSwaddleProductType(p) && p.isLive !== false)?.price
+    ?? products?.find(p => isSwaddleProductType(p))?.price
+    ?? 128;
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<'none' | 'success' | 'fail'>('none');
   const [testMessage, setTestMessage] = useState('');
@@ -120,6 +126,12 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ siteConfig, on
 
   return (
     <div className="max-w-2xl mx-auto animate-fade-in space-y-8">
+
+        {/* Swaddle Discount Controller */}
+        <SwaddleDiscountCard
+          discountConfig={swaddleDiscountConfig}
+          referenceSwaddlePrice={referenceSwaddlePrice}
+        />
 
         {/* Next-Day Self Pickup Controller */}
         <form onSubmit={handleSavePickupConfig} className="bg-white p-6 border border-brand-latte/20 rounded-[2px] shadow-sm space-y-5">

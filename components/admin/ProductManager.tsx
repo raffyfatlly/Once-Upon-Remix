@@ -1,17 +1,22 @@
 import React, { useState, useRef, useMemo } from 'react';
-import { Product } from '../../types';
+import { Product, SwaddleDiscountConfig } from '../../types';
 import { 
   Trash2, Edit2, Plus, Upload, X, Loader2, Check, Link as LinkIcon, 
   Database, AlertTriangle, Box, Search, Filter, ShieldAlert, Sparkles, Tag, Layers
 } from 'lucide-react';
 import { addProductToDb, updateProductInDb, deleteProductFromDb, uploadImage } from '../../firebase';
-import { usesSeparateBlanketStock, getBlanketVariantStock, getBlanketCombinedStock } from '../../constants';
+import { usesSeparateBlanketStock, getBlanketVariantStock, getBlanketCombinedStock, isSwaddleProductType } from '../../constants';
+import { SwaddleDiscountCard } from './SwaddleDiscountCard';
 
 interface ProductManagerProps {
   products: Product[];
+  swaddleDiscountConfig?: SwaddleDiscountConfig;
 }
 
-export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
+export const ProductManager: React.FC<ProductManagerProps> = ({ products, swaddleDiscountConfig }) => {
+  const referenceSwaddlePrice = products.find(p => isSwaddleProductType(p) && p.isLive !== false)?.price
+    ?? products.find(p => isSwaddleProductType(p))?.price
+    ?? 128;
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'uploading' | 'saving' | 'saved' | 'error'>('idle');
@@ -1387,6 +1392,13 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ products }) => {
       ) : (
         /* Main Catalog View with Filters */
         <div className="space-y-6 w-full max-w-full min-w-0">
+          {/* SWADDLE DISCOUNT QUICK CONTROL */}
+          <SwaddleDiscountCard
+            discountConfig={swaddleDiscountConfig}
+            referenceSwaddlePrice={referenceSwaddlePrice}
+            compact
+          />
+
           {/* SEARCH & FILTERS BAR */}
           <div className="bg-white p-3.5 sm:p-5 border border-brand-latte/20 rounded shadow-sm space-y-4 w-full max-w-full min-w-0 overflow-hidden">
             {/* Top row: Search & Status Filter */}

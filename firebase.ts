@@ -2,8 +2,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, where, getDocs, runTransaction, setDoc, getDoc, arrayUnion, limit } from 'firebase/firestore';
 import { getStorage, ref, uploadBytes, getDownloadURL, uploadString, StringFormat } from 'firebase/storage';
-import { Product, Order, SiteConfig, Subscriber, Ambassador, NextDayPickupConfig } from './types';
-import { computeOrderStockUpdate, resolveCartItemBlanketSize, DEFAULT_NEXT_DAY_PICKUP_CONFIG } from './constants';
+import { Product, Order, SiteConfig, Subscriber, Ambassador, NextDayPickupConfig, SwaddleDiscountConfig } from './types';
+import { computeOrderStockUpdate, resolveCartItemBlanketSize, DEFAULT_NEXT_DAY_PICKUP_CONFIG, DEFAULT_SWADDLE_DISCOUNT_CONFIG } from './constants';
 
 const groupOrderItemsByProductId = (items: any[] = []) => {
   const map = new Map<string, { id: string; babyQty: number; adultQty: number; unknownQty: number; sampleItem: any }>();
@@ -883,6 +883,54 @@ export const updateNextDayPickupConfigInDb = async (config: NextDayPickupConfig)
     docRef,
     {
       ...config,
+      updatedAt: new Date().toISOString(),
+    },
+    { merge: true }
+  );
+};
+
+export const subscribeToSwaddleDiscountConfig = (callback: (config: SwaddleDiscountConfig) => void) => {
+  if (!db) {
+    callback(DEFAULT_SWADDLE_DISCOUNT_CONFIG);
+    return () => {};
+  }
+  try {
+    const docRef = doc(db, 'settings', 'swaddle_discount');
+    return onSnapshot(
+      docRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Partial<SwaddleDiscountConfig>;
+          callback({
+            ...DEFAULT_SWADDLE_DISCOUNT_CONFIG,
+            ...data,
+            discountAmount: Number(data.discountAmount ?? DEFAULT_SWADDLE_DISCOUNT_CONFIG.discountAmount),
+          });
+        } else {
+          callback(DEFAULT_SWADDLE_DISCOUNT_CONFIG);
+        }
+      },
+      (error) => {
+        console.warn('Error subscribing to swaddle_discount config:', error);
+        callback(DEFAULT_SWADDLE_DISCOUNT_CONFIG);
+      }
+    );
+  } catch (e) {
+    console.warn('Failed to subscribe to swaddle_discount config:', e);
+    callback(DEFAULT_SWADDLE_DISCOUNT_CONFIG);
+    return () => {};
+  }
+};
+
+export const updateSwaddleDiscountConfigInDb = async (config: SwaddleDiscountConfig) => {
+  if (!db) throw new Error('Database not connected.');
+  const docRef = doc(db, 'settings', 'swaddle_discount');
+  await setDoc(
+    docRef,
+    {
+      enabled: Boolean(config.enabled),
+      discountAmount: Math.max(0, Number(config.discountAmount || 0)),
+      label: (config.label || '').trim(),
       updatedAt: new Date().toISOString(),
     },
     { merge: true }

@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Product, SiteConfig, Order, NextDayPickupConfig } from '../types';
+import { Product, SiteConfig, Order, NextDayPickupConfig, SwaddleDiscountConfig } from '../types';
 import { LogOut } from 'lucide-react';
 import { ProductManager } from './admin/ProductManager';
 import { SalesManager } from './admin/SalesManager';
@@ -22,6 +22,7 @@ interface AdminDashboardProps {
   installPrompt: any;
   adminEmail?: string;
   pickupConfig?: NextDayPickupConfig;
+  swaddleDiscountConfig?: SwaddleDiscountConfig;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ 
@@ -34,7 +35,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onLogout,
   installPrompt,
   adminEmail = '',
-  pickupConfig
+  pickupConfig,
+  swaddleDiscountConfig
 }) => {
   const isCashier = adminEmail === 'cashier@admin.com';
   const [activeTab, setActiveTab] = useState<'products' | 'sales' | 'pos' | 'packing' | 'club' | 'analytics' | 'settings'>('pos');
@@ -116,12 +118,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       <div className="container mx-auto px-3 sm:px-4 md:px-6 py-6 md:py-12 max-w-6xl w-full min-w-0">
         {currentTab === 'pos' && <POSSystem products={products} />}
-        {currentTab === 'products' && <ProductManager products={products} />}
+        {currentTab === 'products' && <ProductManager products={products} swaddleDiscountConfig={swaddleDiscountConfig} />}
         {currentTab === 'sales' && <SalesManager orders={orders} products={products} />}
         {currentTab === 'analytics' && <AnalyticsManager orders={orders} />}
         {currentTab === 'packing' && <PackingManager orders={orders} />}
         {currentTab === 'club' && <MumsClub />}
-        {currentTab === 'settings' && <SettingsManager siteConfig={siteConfig} onUpdateSiteConfig={onUpdateSiteConfig} installPrompt={installPrompt} pickupConfig={pickupConfig} />}
+        {currentTab === 'settings' && <SettingsManager siteConfig={siteConfig} onUpdateSiteConfig={onUpdateSiteConfig} installPrompt={installPrompt} pickupConfig={pickupConfig} products={products} swaddleDiscountConfig={swaddleDiscountConfig} />}
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Product, CartItem } from '../types';
 import { Minus, Plus, Trash2, ArrowRight, ArrowLeft, Gift, PenTool, Clock, X, AlertCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { formatRMPrice } from '../constants';
 
 const getProductSlug = (name: string) => name.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
 
@@ -26,6 +27,7 @@ export const CartView: React.FC<CartViewProps> = ({
   const navigate = useNavigate();
   const [previewImage, setPreviewImage] = useState<{ url: string; name: string } | null>(null);
   const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const totalSwaddleSavings = cart.reduce((sum, item) => sum + ((item.discountAmount || 0) * item.quantity), 0);
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   
   // Custom logic to identify addons
@@ -163,7 +165,19 @@ export const CartView: React.FC<CartViewProps> = ({
                         );
                       })()}
                       
-                      <p className="font-sans text-sm font-bold text-gray-900">RM {item.price}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {item.originalPrice && item.discountAmount && item.originalPrice > item.price ? (
+                          <>
+                            <p className="font-sans text-xs text-gray-400 line-through">RM {formatRMPrice(item.originalPrice)}</p>
+                            <p className="font-sans text-sm font-bold text-brand-flamingo">RM {formatRMPrice(item.price)}</p>
+                            <span className="px-2 py-0.5 rounded-full bg-brand-flamingo/10 text-brand-flamingo text-[9px] font-bold uppercase tracking-wider">
+                              Save RM {formatRMPrice(item.discountAmount)}
+                            </span>
+                          </>
+                        ) : (
+                          <p className="font-sans text-sm font-bold text-gray-900">RM {formatRMPrice(item.price)}</p>
+                        )}
+                      </div>
 
                       {(() => {
                         const isSwaddle = !isAddonProduct(item) && !(!item.collection || item.collection === 'Blankets' || item.collection.toLowerCase().includes('blanket') || (item.category && item.category.toLowerCase().includes('blanket')));
@@ -395,9 +409,15 @@ export const CartView: React.FC<CartViewProps> = ({
               )}
 
               <div className="space-y-4 mb-8">
+                {totalSwaddleSavings > 0 && (
+                  <div className="flex justify-between text-sm font-sans text-brand-flamingo font-medium">
+                    <span>Swaddle Discount</span>
+                    <span>- RM {formatRMPrice(totalSwaddleSavings)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-sm font-sans text-gray-600">
                   <span>Subtotal</span>
-                  <span>RM {subtotal}</span>
+                  <span>RM {formatRMPrice(subtotal)}</span>
                 </div>
                 <div className="flex justify-between text-sm font-sans text-gray-600">
                   <span>Shipping</span>
