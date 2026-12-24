@@ -674,6 +674,60 @@ export const formatRMPrice = (amount: number): string => {
   return Number.isInteger(num) ? `${num}` : num.toFixed(2);
 };
 
+const BIRTHDAY_EDITION_BLANKET_IDS = new Set([
+  'kSR7X0cLpMDuWHiMjcKp', // The Birthday Carousel
+  'HZO2sMT4CCwg3pWfK9iM', // The Cake Parade
+]);
+
+export const isBirthdayEditionBlanket = (p?: Partial<Product | CartItem> | null): boolean => {
+  if (!p) return false;
+  if (!isBlanketProductType(p)) return false;
+  const baseId = (p.id || '').replace(/-protected$/, '').replace(/-(baby|adult)$/i, '');
+  if (
+    BIRTHDAY_EDITION_BLANKET_IDS.has(baseId) ||
+    BIRTHDAY_EDITION_BLANKET_IDS.has((p as CartItem).baseProductId || '')
+  ) {
+    return true;
+  }
+  const name = (p.name || '').toLowerCase();
+  return name.includes('birthday carousel') || name.includes('cake parade');
+};
+
+export interface BirthdayEditionCountdown {
+  daysLeft: number;
+  label: string;
+  detailText: string;
+}
+
+export const getBirthdayEditionCountdown = (
+  p?: Partial<Product | CartItem> | null,
+  now: Date = new Date()
+): BirthdayEditionCountdown | null => {
+  if (!isBirthdayEditionBlanket(p)) return null;
+  const todayMYT = getMalaysiaDateStr(now); // YYYY-MM-DD
+  const [, monthStr, dayStr] = todayMYT.split('-');
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+
+  // Only active in December (inclusive through Dec 31; e.g. Dec 24 -> 8 days left)
+  if (month !== 12 || Number.isNaN(day) || day < 1 || day > 31) return null;
+
+  const daysLeft = 31 - day + 1;
+  if (daysLeft === 1) {
+    return {
+      daysLeft,
+      label: 'Last Day • Leaves Tonight',
+      detailText: 'Birthday Blanket Edition — only available in December. Last day to order before it leaves!',
+    };
+  }
+  return {
+    daysLeft,
+    label: `Leaving in ${daysLeft} days`,
+    detailText: `Birthday Blanket Edition — leaving in ${daysLeft} days (December exclusive, ends 31 Dec).`,
+  };
+};
+
+
 
 
 

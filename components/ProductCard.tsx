@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Product, SwaddleDiscountConfig } from '../types';
 import { ShoppingBag, Sparkles, Loader2, Check, Clock } from 'lucide-react';
-import { usesSeparateBlanketStock, getBlanketVariantStock, getBlanketTotalDisplayStock, getSwaddlePricing, formatRMPrice } from '../constants';
+import { usesSeparateBlanketStock, getBlanketVariantStock, getBlanketTotalDisplayStock, getSwaddlePricing, formatRMPrice, getBirthdayEditionCountdown } from '../constants';
 
 interface ProductCardProps {
   product: Product;
@@ -14,6 +14,7 @@ interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, onClick, swaddleDiscountConfig }) => {
   const swaddlePricing = getSwaddlePricing(product, swaddleDiscountConfig);
+  const birthdayCountdown = getBirthdayEditionCountdown(product);
   const [addState, setAddState] = useState<'idle' | 'loading' | 'success'>('idle');
 
   const separateBlanket = usesSeparateBlanketStock(product);
@@ -69,6 +70,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
                   <div className="absolute top-3 left-3 z-20 pointer-events-none">
                     <span className="inline-block px-2.5 py-1 bg-brand-flamingo text-white text-[9px] font-bold uppercase tracking-wider rounded-full shadow-md">
                       {swaddlePricing.label}
+                    </span>
+                  </div>
+                )}
+
+                {birthdayCountdown && !isSoldOut && (
+                  <div className="absolute top-3 left-3 z-20 pointer-events-none">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-brand-gold text-white text-[9px] font-bold uppercase tracking-wider rounded-full shadow-md">
+                      <Clock size={10} />
+                      {birthdayCountdown.label}
                     </span>
                   </div>
                 )}
@@ -137,6 +147,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAddToCart, 
             )}
           </div>
           
+          {/* Birthday Edition December Countdown Caption */}
+          {birthdayCountdown && (
+            <span className="inline-flex items-center gap-1 font-serif italic text-[11px] text-brand-gold mt-0.5 font-medium">
+              <Clock size={10} />
+              Birthday Edition • Ends 31 Dec
+            </span>
+          )}
+
           {/* Updated Text Description for Pre-orders */}
           {isPreOrder ? (
             <span className="font-serif italic text-[10px] md:text-xs text-brand-gold mt-1 font-medium">

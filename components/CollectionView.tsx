@@ -3,8 +3,8 @@ import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Product, SwaddleDiscountConfig } from '../types';
 import { ProductCard } from './ProductCard';
-import { AlertCircle, Star, Sparkles, Instagram, Tag } from 'lucide-react';
-import { getProductSlug, sortCollectionProducts, formatRMPrice } from '../constants';
+import { AlertCircle, Star, Sparkles, Instagram, Tag, Clock } from 'lucide-react';
+import { getProductSlug, sortCollectionProducts, formatRMPrice, getBirthdayEditionCountdown } from '../constants';
 
 interface CollectionViewProps {
   products: Product[];
@@ -94,6 +94,19 @@ export const CollectionView: React.FC<CollectionViewProps> = ({ products, onAddT
                 </span>
               </div>
             )}
+            {collectionName.toLowerCase().includes('blanket') && (() => {
+              const birthdayProduct = filteredProducts.find(p => getBirthdayEditionCountdown(p));
+              const countdown = birthdayProduct ? getBirthdayEditionCountdown(birthdayProduct) : null;
+              if (!countdown) return null;
+              return (
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-brand-gold/15 border border-brand-gold/30 text-brand-gold text-[11px] font-bold uppercase tracking-widest mt-2">
+                  <Clock size={12} />
+                  <span>
+                    Birthday Edition (The Birthday Carousel &amp; The Cake Parade) • {countdown.label}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
        </div>
 

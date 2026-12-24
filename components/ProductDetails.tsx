@@ -5,7 +5,7 @@ import { ArrowLeft, Minus, Plus, ShoppingBag, Truck, Info, Leaf, Loader2, Check,
 import { useParams, useNavigate } from 'react-router-dom';
 import { ProductCard } from './ProductCard';
 import { trackViewItem } from '../analytics';
-import { getProductSlug, usesSeparateBlanketStock, getBlanketVariantStock, getSwaddlePricing, formatRMPrice } from '../constants';
+import { getProductSlug, usesSeparateBlanketStock, getBlanketVariantStock, getSwaddlePricing, formatRMPrice, getBirthdayEditionCountdown } from '../constants';
 
 interface ProductDetailsProps {
   products: Product[];
@@ -192,6 +192,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
   const isSoldOut = stock <= 0 && !isBlanket && !isLuggage && !isPreOrder;
   const isLowStock = !isPreOrder && stock > 0 && stock <= 5;
   const swaddlePricing = getSwaddlePricing(product, swaddleDiscountConfig);
+  const birthdayCountdown = getBirthdayEditionCountdown(product);
   
   // If pre-order, quantity is effectively unlimited (or reasonable max), else capped by stock
   const maxQty = isPreOrder ? 100 : stock;
@@ -254,6 +255,14 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
                   <div className="absolute top-4 left-4 pointer-events-none z-10">
                     <span className="inline-block px-3 py-1.5 bg-brand-flamingo text-white text-[10px] md:text-xs font-bold uppercase tracking-widest rounded-full shadow-md">
                       {swaddlePricing.label}
+                    </span>
+                  </div>
+               )}
+               {birthdayCountdown && !isSoldOut && (
+                  <div className="absolute top-4 left-4 pointer-events-none z-10">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand-gold text-white text-[10px] md:text-xs font-bold uppercase tracking-widest rounded-full shadow-md">
+                      <Clock size={12} />
+                      {birthdayCountdown.label}
                     </span>
                   </div>
                )}
@@ -324,6 +333,20 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
               </span>
             </div>
             <p className="font-serif italic text-gray-600 text-base leading-relaxed mb-6 border-l-2 border-brand-flamingo pl-6">"{product.description}"</p>
+
+            {birthdayCountdown && (
+              <div className="mb-7 p-4 bg-brand-gold/10 border border-brand-gold/30 rounded-[2px] flex items-start gap-3">
+                <Clock size={18} className="text-brand-gold flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-sans text-[11px] font-bold uppercase tracking-widest text-brand-gold">
+                    {birthdayCountdown.label}
+                  </p>
+                  <p className="font-serif italic text-sm text-gray-700 mt-0.5 leading-relaxed">
+                    {birthdayCountdown.detailText}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Size Selector */}
             {product.hasSizes && (
@@ -534,6 +557,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
                 const isSoldOut = stock <= 0 && !pIsBlanket;
 
                 const relPricing = getSwaddlePricing(p, swaddleDiscountConfig);
+                const relBirthdayCountdown = getBirthdayEditionCountdown(p);
 
                 return (
                   <div 
@@ -558,6 +582,14 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ products, onAddT
                         <div className="absolute top-3 right-3 z-10">
                           <span className="px-2 py-0.5 bg-brand-flamingo text-white rounded-full text-[8px] font-bold uppercase tracking-wider shadow-sm">
                             {relPricing.label}
+                          </span>
+                        </div>
+                      )}
+                      {relBirthdayCountdown && !isSoldOut && (
+                        <div className="absolute top-3 right-3 z-10">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-brand-gold text-white rounded-full text-[8px] font-bold uppercase tracking-wider shadow-sm">
+                            <Clock size={8} />
+                            {relBirthdayCountdown.label}
                           </span>
                         </div>
                       )}
